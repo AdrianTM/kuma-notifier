@@ -1,8 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { EventEmitter } from 'node:events';
 import { Server } from 'socket.io';
 import { privateSnapshot, publicSnapshot } from '../src/kuma.js';
+
+function snapshotSession(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const socket = new EventEmitter();
+  socket.connect = () => socket.emit('autoLogin');
+  socket.disconnect = () => socket.emit('disconnect');
+  const result = privateSnapshot({ url: 'https://kuma.example' }, {}, () => socket);
+  socket.emit('monitorList', { 1: { id: 1, active: true } });
+  return { socket, result };
+}
+test('a malformed heartbeat list rejects the private snapshot', async t => {
+  const { socket, result } = snapshotSession(t);
+  socket.emit('heartbeatList', 1, null);
+  await assert.rejects(result, /Unexpected heartbeat list/);
+});
+test('normalization errors in the settle timer reject the private snapshot', async t => {
+  const { socket, result } = snapshotSession(t);
+  socket.emit('heartbeatList', 1, [{ status: 1 }, null]);
+  t.mock.timers.tick(250);
+  await assert.rejects(result, TypeError);
+});
 
 async function fixture(t, onConnection) {
   const http = createServer();

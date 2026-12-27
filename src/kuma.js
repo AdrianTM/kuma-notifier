@@ -37,8 +37,9 @@ export function privateSnapshot(config, credentials = {}, socketFactory = io) {
       clearTimeout(timeout);
       clearTimeout(settleTimer);
       socket.disconnect();
-      if (error) reject(error);
-      else resolve({ monitors: normalize(monitors, heartbeats, uptime), token });
+      if (error) return reject(error);
+      try { resolve({ monitors: normalize(monitors, heartbeats, uptime), token }); }
+      catch (error) { reject(error); }
     }
     function maybeFinish() {
       if (!monitors || !authenticated) return;
@@ -63,7 +64,11 @@ export function privateSnapshot(config, credentials = {}, socketFactory = io) {
     });
     socket.on('autoLogin', () => { authenticated = true; maybeFinish(); });
     socket.on('monitorList', data => { monitors = data; maybeFinish(); });
-    socket.on('heartbeatList', (id, beats) => { heartbeats[id] = beats; maybeFinish(); });
+    socket.on('heartbeatList', (id, beats) => {
+      if (!Array.isArray(beats)) return finish(new Error('Unexpected heartbeat list from Kuma.'));
+      heartbeats[id] = beats;
+      maybeFinish();
+    });
     socket.on('heartbeat', beat => { (heartbeats[beat.monitorID] ||= []).push(beat); maybeFinish(); });
     socket.on('uptime', (id, period, value) => { uptime[`${id}_${period}`] = value; });
     socket.connect();
