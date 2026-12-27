@@ -73,7 +73,7 @@ try:
  assert data['config']['slug']=='main' and data['config']['url']==f'http://127.0.0.1:{server.server_port}'
  assert js("return document.getElementById('url').value;").endswith('/status/main')
  # A custom-domain-style root URL should discover the slug without exposing a field.
- def submit_public_url(url=None,check_busy=False):
+ def submit_settings(url=None,check_busy=False):
   if url is not None:
    js("document.getElementById('url').value=arguments[0];document.getElementById('url').dispatchEvent(new Event('input'));",[url])
   button=request('POST',prefix+'/element',{'using':'css selector','value':'#save'})['element-6066-11e4-a52e-4f735466cecf']
@@ -88,10 +88,10 @@ try:
    if result!='Connecting…':return result
    time.sleep(.1)
  root_url=f'http://127.0.0.1:{server.server_port}'
- assert submit_public_url(root_url+'/kuma/')=='Connected. 2 monitors loaded.'
+ assert submit_settings(root_url+'/kuma/')=='Connected. 2 monitors loaded.'
  saved=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get('config').then(done);")['config']
  assert saved['url']==root_url+'/kuma' and saved['publicUrl']==root_url+'/kuma/',saved
- assert submit_public_url(root_url,check_busy=True)=='Connected. 2 monitors loaded.'
+ assert submit_settings(root_url,check_busy=True)=='Connected. 2 monitors loaded.'
  assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return document.getElementById('public-fields').hidden;")
  assert js("return document.getElementById('url').value;")==root_url
@@ -99,11 +99,11 @@ try:
  state['discover']=False
  goto(extension+'options.html')
  js("document.getElementById('interval').value='2';")
- assert submit_public_url()=='Connected. 2 monitors loaded.'
+ assert submit_settings()=='Connected. 2 monitors loaded.'
  saved=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get('config').then(done);")['config']
  assert saved['url']==root_url+'/kuma' and saved['publicUrl']==root_url and saved['interval']==2,saved
  # Editing the URL clears the discovered slug.
- assert 'Couldn’t detect' in submit_public_url(root_url)
+ assert 'Couldn’t detect' in submit_settings(root_url)
  assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return !document.getElementById('public-fields').hidden && document.getElementById('slug').required;")
  js("document.getElementById('slug').value='main';")
@@ -213,14 +213,13 @@ try:
  try:
   private_url=fixture.stdout.readline().strip()
   goto(extension+'options.html')
-  js("document.getElementById('url').value=arguments[0];document.getElementById('username').value='demo';document.getElementById('password').value='fixture-password';",[private_url])
-  button=request('POST',prefix+'/element',{'using':'css selector','value':'#save'})['element-6066-11e4-a52e-4f735466cecf']
-  request('POST',prefix+'/element/'+button+'/click',{})
-  for _ in range(300):
-   result=js("return document.getElementById('result').textContent;")
-   if result!='Connecting…':break
-   time.sleep(.1)
-  assert result=='Connected. 1 monitors loaded.',result
+  def login():
+   js("document.getElementById('url').value=arguments[0];document.getElementById('username').value='demo';document.getElementById('password').value='fixture-password';",[private_url])
+   assert submit_settings()=='Connected. 1 monitors loaded.'
+  def hint():return js("return document.getElementById('credentials-hint').textContent;")
+  default_hint=hint()
+  login()
+  assert 'reuse' in hint()
   data=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get().then(done);")
   assert data['token']=='fixture-token'
   assert data['snapshot']['monitors'][0]['group']=='Production'
@@ -237,17 +236,30 @@ try:
   with urllib.request.urlopen(private_url) as response:stats=json.load(response)
   assert stats=={'passwordLogins':1,'tokenLogins':1},stats
   # A failed replacement connection must leave the working connection intact.
-  result=asyncjs("const done=arguments[arguments.length-1];browser.runtime.sendMessage({type:'save',config:arguments[0],credentials:{username:'demo',password:'wrong'}}).then(done);",[data['config']])
-  assert result['ok'] is False
+  goto(extension+'options.html')
+  js("document.getElementById('username').value='demo';document.getElementById('password').value='wrong';document.getElementById('code').value='123456';")
+  assert 'Sign-in failed' in submit_settings()
   assert asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get().then(done);")['token']=='fixture-token'
   print('PASS: Firefox private login, token reconnect, sensitive-field filtering, and failed-login rollback')
+  assert js("document.getElementById('disconnect').click();return ['username','password','code'].every(id=>!document.getElementById(id).value);")
+  for _ in range(50):
+   if js("return document.getElementById('result').textContent.startsWith('Disconnected.');"):break
+   time.sleep(.1)
+  assert js("return document.getElementById('disconnect').hidden && ['username','password','code'].every(id=>!document.getElementById(id).value);")
+  assert hint()==default_hint
+  print('PASS: disconnect clears failed login fields and resets the token hint')
+  login()
+  assert 'reuse' in hint()
   assert asyncjs("const done=arguments[arguments.length-1];browser.permissions.remove({data_collection:['authenticationInfo']}).then(done);")
   result=asyncjs("const done=arguments[arguments.length-1];browser.runtime.sendMessage({type:'refresh'}).then(done);")
   assert 'Allow authentication information' in result['value']['error'],result
   data=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get().then(done);")
   assert 'token' not in data
+  assert hint()==default_hint
+  goto(extension+'options.html')
+  assert hint()==default_hint
   with urllib.request.urlopen(private_url) as response:stats=json.load(response)
-  assert stats=={'passwordLogins':1,'tokenLogins':1},stats
+  assert stats=={'passwordLogins':2,'tokenLogins':1},stats
   print('PASS: authentication consent is requested and revoking it blocks subsequent account connections')
  finally:
   fixture.terminate()
