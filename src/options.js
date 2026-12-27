@@ -37,7 +37,14 @@ $('settings-form').addEventListener('submit', async event => {
   result('Connecting…');
   try {
     let draft = { ...current, ...Object.fromEntries(['mode', 'url', 'slug', 'interval'].map(k => [k, $(k).value])), outages: $('outages').checked, recoveries: $('recoveries').checked };
-    if (draft.mode === 'public') draft = { ...draft, ...publicConnection(draft.url, draft.slug) };
+    if (draft.mode === 'public') {
+      // The public page and its discovered API can live under different paths.
+      if (!needsSlug && current.mode === 'public' && draft.url === current.publicUrl && draft.slug === current.slug) {
+        draft.url = current.url;
+      } else {
+        draft = { ...draft, ...publicConnection(draft.url, draft.slug) };
+      }
+    }
     requireSecureConnection(draft.url);
     // Request inside the user gesture before other asynchronous work.
     const request = { origins: [hostPermission(draft.url)] };

@@ -18,7 +18,7 @@ class Handler(BaseHTTPRequestHandler):
    discovery_started.set()
    allow_discovery.wait(timeout=10)
    self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers()
-   self.wfile.write(b'<html><head><link rel="manifest" href="/api/status-page/main/manifest.json"></head></html>' if state['discover'] else b'<html></html>');return
+   self.wfile.write(b'<html><head><link rel="manifest" href="/kuma/api/status-page/main/manifest.json"></head></html>' if state['discover'] else b'<html></html>');return
   if '/heartbeat/' in self.path:
    result={'heartbeatList':{'1':[{'status':state['status'],'time':'2026-11-14 17:00:00','ping':24,'msg':'Connection refused' if state['status']==0 else 'OK'}],'2':[{'status':state['second_status'],'ping':8}]},'uptimeList':{'1_24':.998,'2_24':1}}
   else: result={'publicGroupList':[{'name':'Production','monitorList':[{'id':1,'name':'API server'},{'id':2,'name':'Website'}]}]}
@@ -70,8 +70,9 @@ try:
  assert data['config']['slug']=='main' and data['config']['url']==f'http://127.0.0.1:{server.server_port}'
  assert js("return document.getElementById('url').value;").endswith('/status/main')
  # A custom-domain-style root URL should discover the slug without exposing a field.
- def submit_public_url(url,check_busy=False):
-  js("document.getElementById('url').value=arguments[0];document.getElementById('url').dispatchEvent(new Event('input'));",[url])
+ def submit_public_url(url=None,check_busy=False):
+  if url is not None:
+   js("document.getElementById('url').value=arguments[0];document.getElementById('url').dispatchEvent(new Event('input'));",[url])
   button=request('POST',prefix+'/element',{'using':'css selector','value':'#save'})['element-6066-11e4-a52e-4f735466cecf']
   request('POST',prefix+'/element/'+button+'/click',{})
   if check_busy:
@@ -88,8 +89,14 @@ try:
  assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return document.getElementById('public-fields').hidden;")
  assert js("return document.getElementById('url').value;")==root_url
- # Saving again reuses the discovered slug. Editing the URL clears it.
+ # Saving an interval change reuses the discovered API base and slug.
  state['discover']=False
+ goto(extension+'options.html')
+ js("document.getElementById('interval').value='2';")
+ assert submit_public_url()=='Connected. 2 monitors loaded.'
+ saved=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get('config').then(done);")['config']
+ assert saved['url']==root_url+'/kuma' and saved['publicUrl']==root_url and saved['interval']==2,saved
+ # Editing the URL clears the discovered slug.
  assert 'Couldn’t detect' in submit_public_url(root_url)
  assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return !document.getElementById('public-fields').hidden && document.getElementById('slug').required;")
