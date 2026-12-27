@@ -22,6 +22,36 @@ test('background wake does not restore private polling after authentication cons
   assert.equal((await background({ config: privateConfig }, { consent: true })).created.length, 1);
 });
 
+test('startup and updates restore the error badge without restarting revoked account checks', async () => {
+  const snapshot = { monitors: [{ id: '1', status: 'down' }], error: 'Authentication consent was removed. Reconnect in Settings or use a public status page.' };
+  for (const event of ['onStartup', 'onInstalled']) {
+    const app = await background({ config: { ...config, mode: 'private' }, snapshot }, { consent: false });
+    let text;
+    app.api.action.setBadgeText = async badge => { text = badge.text; };
+    await app.api.runtime[event].listeners[0]();
+    assert.equal(text, '?');
+    assert.equal(app.created.length, 0);
+    assert.deepEqual(app.data.snapshot, snapshot);
+  }
+});
+test('a missed consent removal event leaves cached monitors and a visible error on wake', async () => {
+  const monitors = [{ id: '1', status: 'up' }];
+  const app = await background({ config: { ...config, mode: 'private' }, snapshot: { monitors, error: null }, token: 'fixture' },
+    { consent: false, alarm: { name: 'refresh' } });
+  assert.equal(await app.api.alarms.get('refresh'), undefined);
+  assert.deepEqual(app.data.snapshot.monitors, monitors);
+  assert.match(app.data.snapshot.error, /consent was removed/);
+  assert.equal(app.data.token, undefined);
+});
+test('startup still checks public pages and accounts with consent', async () => {
+  for (const mode of ['public', 'private']) {
+    const app = await background({ config: { ...config, mode } }, { consent: mode === 'private' });
+    await app.api.runtime.onStartup.listeners[0]();
+    assert.ok(await app.api.alarms.get('refresh'));
+    assert.equal(app.data.snapshot.error, null);
+  }
+});
+
 test('saving the same source preserves alert history through pending and reports recovery once', async () => {
   const app = await background({ config, snapshot: { monitors: [{ id: '1', name: 'API', status: 'down' }] } });
   app.setCollect(async () => ({ monitors: [{ id: '1', name: 'API', status: 'pending' }] }));

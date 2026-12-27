@@ -1,4 +1,4 @@
-import { api, requireAuthenticationConsent } from './browser.js';
+import { api, authenticationConsentGranted, requireAuthenticationConsent } from './browser.js';
 import { validateConfig, sourceKey, hostPermission, transitions, carryAlertState, carryBadgeState, downCount, badge, monitorUrl } from './core.js';
 import { privateSnapshot, publicSnapshot } from './kuma.js';
 
@@ -126,10 +126,26 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 api.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'refresh') serialize(refresh); });
+async function stopAccountPolling() {
+  await api.storage.local.remove('token');
+  await api.alarms.clear('refresh');
+  const { snapshot } = await api.storage.local.get('snapshot');
+  const error = 'Authentication consent was removed. Reconnect in Settings or use a public status page.';
+  const next = { ...snapshot, monitors: snapshot?.monitors || [], error };
+  if (snapshot?.error !== error) await api.storage.local.set({ snapshot: next });
+  await paint(next);
+}
+async function canPoll(config) {
+  if (config.mode !== 'private' || await authenticationConsentGranted()) return true;
+  await stopAccountPolling();
+  return false;
+}
 async function start() {
   const { config } = await api.storage.local.get('config');
-  if (config?.url) { await schedule(config); await refresh(); }
-  else await paint(null);
+  if (!config?.url) return paint(null);
+  if (!await canPoll(config)) return;
+  await schedule(config);
+  await refresh();
 }
 api.runtime.onInstalled.addListener(() => serialize(start));
 api.runtime.onStartup.addListener(() => serialize(start));
@@ -146,13 +162,8 @@ registerNotificationClick();
 api.permissions.onAdded.addListener(registerNotificationClick);
 api.permissions.onRemoved.addListener(permissions => {
   if (permissions.data_collection?.includes('authenticationInfo')) serialize(async () => {
-    const { config, snapshot } = await api.storage.local.get(['config', 'snapshot']);
-    if (config?.mode !== 'private') return;
-    await api.storage.local.remove('token');
-    await api.alarms.clear('refresh');
-    const next = { ...snapshot, monitors: snapshot?.monitors || [], error: 'Authentication consent was removed. Reconnect in Settings or use a public status page.' };
-    await api.storage.local.set({ snapshot: next });
-    await paint(next);
+    const { config } = await api.storage.local.get('config');
+    if (config?.mode === 'private') await stopAccountPolling();
   });
 });
 // Event pages/workers can restart without onStartup or onInstalled, and alarms
@@ -160,11 +171,7 @@ api.permissions.onRemoved.addListener(permissions => {
 // existing alarm's deadline on every worker wake.
 async function ensurePolling() {
   const { config } = await api.storage.local.get('config');
-  if (!config?.url || await api.alarms.get('refresh')) return;
-  if (config.mode === 'private') {
-    try { await requireAuthenticationConsent(); }
-    catch { return; }
-  }
+  if (!config?.url || !await canPoll(config) || await api.alarms.get('refresh')) return;
   await schedule(config);
 }
 serialize(ensurePolling).catch(error => console.error('Could not restore monitoring alarm:', error.message));
