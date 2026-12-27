@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { background } from './helpers/background.js';
+import { badge, sourceKey } from '../src/core.js';
 
 const config = { mode: 'public', url: 'https://kuma.example', slug: 'main', interval: 2, outages: true, recoveries: true, snoozeUntil: 0 };
 
@@ -129,4 +130,45 @@ test('saving stale Options settings cannot reinstate a resumed or disconnected s
   await app.send({ type: 'disconnect' });
   assert.equal((await app.send({ type: 'save', config: stale })).ok, true);
   assert.equal(app.data.config.snoozeUntil, 0);
+});
+
+test('snooze accepts only supported durations and resume clears the deadline', async () => {
+  const app = await background({ config });
+  for (const hours of [1, 4, 8]) {
+    const start = Date.now();
+    assert.ok((await app.send({ type: 'snooze', enabled: true, hours })).ok);
+    const base = app.data.config.snoozeUntil - hours * 3600000;
+    assert.ok(start <= base && base <= Date.now());
+  }
+  assert.equal((await app.send({ type: 'snooze', enabled: true, hours: 2 })).ok, false);
+  await app.send({ type: 'snooze', enabled: false });
+  assert.equal(app.data.config.snoozeUntil, 0);
+});
+
+test('monitor alert choices affect only that monitor and reset on source changes', async () => {
+  const monitors = status => ['1', '2'].map(id => ({ id, name: 'Server ' + id, status }));
+  const app = await background({ config, snapshot: { monitors: monitors('up') } });
+  const choose = action => app.send({ type: 'monitor-alerts', id: '1', action, source: sourceKey(config) });
+  for (const hours of [1, 4, 6]) {
+    const start = Date.now();
+    assert.ok((await choose(hours)).ok);
+    const base = app.data.snapshot.monitorAlerts['1'] - hours * 3600000;
+    assert.ok(start <= base && base <= Date.now());
+  }
+  assert.equal((await choose(8)).ok, false);
+  app.setCollect(async () => ({ monitors: monitors('down') }));
+  await app.send({ type: 'refresh' });
+  assert.equal(app.notifications[0].message, 'Server 2: down');
+  assert.equal(badge(app.data.snapshot).text, '2');
+  await choose('ignore');
+  assert.equal(badge(app.data.snapshot).text, '1');
+  app.setCollect(async () => ({ monitors: monitors('up') }));
+  await app.send({ type: 'save', config });
+  assert.equal(app.notifications[1].message, 'Server 2: recovered');
+  await choose('resume');
+  assert.equal(app.data.snapshot.monitorAlerts['1'], undefined);
+  await choose('ignore');
+  await app.send({ type: 'save', config: { ...config, slug: 'other' } });
+  assert.equal(app.data.snapshot.monitorAlerts, undefined);
+  assert.equal((await choose('ignore')).ok, false);
 });

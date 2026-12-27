@@ -161,8 +161,26 @@ try:
  result=asyncjs("const done=arguments[arguments.length-1];browser.runtime.sendMessage({type:'refresh'}).then(done);")
  assert result['value']['error'] is None
  assert asyncjs("const done=arguments[arguments.length-1];browser.action.getBadgeText({}).then(done);")==''
- result=asyncjs("const done=arguments[arguments.length-1];browser.runtime.sendMessage({type:'snooze',enabled:true}).then(done);")
- assert result['ok']
+ def choose(selector,value,expected):
+  js("const menu=document.querySelector(arguments[0]);menu.value=arguments[1];menu.dispatchEvent(new Event('change'));",[selector,value])
+  for _ in range(50):
+   if js("return !!document.querySelector(arguments[0]);",[expected]):return
+   time.sleep(.1)
+  raise AssertionError(expected)
+ for hours in [1,4,8]:
+  choose('#snooze',str(hours),'#resume:not([hidden])')
+  until=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get('config').then(data=>done(data.config.snoozeUntil));")
+  assert abs(until-time.time()*1000-hours*3600000)<5000
+  js("document.getElementById('resume').click();")
+  for _ in range(50):
+   if js("return !document.getElementById('snooze').hidden;"):break
+   time.sleep(.1)
+  assert js("return !document.getElementById('snooze').hidden;")
+ choose('.monitor-alerts','ignore','.monitor-alerts option[value=resume]')
+ assert js("return document.querySelector('.stat.up b').textContent;")=='1'
+ choose('.monitor-alerts','6','.monitor-alerts option[value=ignore]')
+ assert js("return document.querySelector('.monitor-alerts').selectedOptions[0].textContent;")=='Snoozed'
+ choose('.monitor-alerts','resume','.monitor-alerts:not(:has(option[value=resume]))')
  result=asyncjs("const done=arguments[arguments.length-1];browser.runtime.sendMessage({type:'disconnect'}).then(done);")
  assert result['ok']
  assert asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get().then(done);")=={}

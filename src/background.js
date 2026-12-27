@@ -36,7 +36,7 @@ async function refresh() {
   try {
     const result = await collect(config, token);
     const next = carryBadgeState(snapshot, { monitors: carryAlertState(snapshot?.monitors, result.monitors), updatedAt: Date.now(), error: null });
-    const changes = transitions(snapshot?.monitors, next.monitors, config);
+    const changes = transitions(snapshot?.monitors, next.monitors, config, next.updatedAt, next.monitorAlerts);
     await api.storage.local.set({ snapshot: next });
     await paint(next);
     // Notification permission or OS errors must not turn a successful refresh into a connection failure.
@@ -63,8 +63,8 @@ async function handle(message) {
     const result = await collect(config, same ? previous.token : undefined, credentials);
     const before = same ? previous.snapshot?.monitors : null;
     const monitors = carryAlertState(before, result.monitors);
-    const changes = transitions(before, monitors, config);
     const snapshot = carryBadgeState(same ? previous.snapshot : null, { monitors, updatedAt: Date.now(), error: null });
+    const changes = transitions(before, monitors, config, snapshot.updatedAt, snapshot.monitorAlerts);
     await api.storage.local.set({ config, snapshot, token: config.mode === 'private' ? result.token || null : null });
     await schedule(config);
     await paint(snapshot);
@@ -89,10 +89,27 @@ async function handle(message) {
     await api.storage.local.set({ snapshot: next });
     await paint(next);
   }
+  if (message.type === 'monitor-alerts') {
+    const { config, snapshot } = await api.storage.local.get(['config', 'snapshot']);
+    const { id, action } = message;
+    if (!config || sourceKey(config) !== message.source || !snapshot?.monitors.some(m => m.id === id)) {
+      throw new Error('The monitor or connection changed. Try again.');
+    }
+    const monitorAlerts = { ...snapshot.monitorAlerts };
+    if (action === 'resume') delete monitorAlerts[id];
+    else if (action === 'ignore') monitorAlerts[id] = 'ignore';
+    else if ([1, 4, 6].includes(action)) monitorAlerts[id] = Date.now() + action * 3600000;
+    else throw new Error('Invalid monitor alert option.');
+    const next = carryBadgeState(snapshot, { ...snapshot, monitorAlerts });
+    await api.storage.local.set({ snapshot: next });
+    await paint(next);
+  }
   if (message.type === 'snooze') {
     const { config } = await api.storage.local.get('config');
     if (!config) return;
-    config.snoozeUntil = message.enabled ? Date.now() + 60 * 60 * 1000 : 0;
+    const { hours = 1 } = message;
+    if (![1, 4, 8].includes(hours)) throw new Error('Invalid snooze duration.');
+    config.snoozeUntil = message.enabled ? Date.now() + hours * 3600000 : 0;
     await api.storage.local.set({ config });
   }
   if (message.type === 'disconnect') {

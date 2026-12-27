@@ -81,10 +81,11 @@ export function normalize(monitors, heartbeats, uptime = {}) {
       uptime: typeof uptime[`${m.id}_24`] === 'number' ? uptime[`${m.id}_24`] : null };
   });
 }
-export function transitions(previous, current, config, now = Date.now()) {
+export function transitions(previous, current, config, now = Date.now(), monitorAlerts = {}) {
   if (!previous || config.snoozeUntil > now) return [];
   const old = new Map(previous.map(m => [m.id, m]));
   return current.filter(m => {
+    if (monitorAlerts[m.id] === 'ignore' || monitorAlerts[m.id] > now) return false;
     const before = old.get(m.id)?.alertStatus || old.get(m.id)?.status;
     if (!before || before === m.status) return false;
     if (m.status === 'down') return config.outages && ['up', 'pending', 'unknown', 'maintenance'].includes(before);
@@ -96,12 +97,20 @@ export function carryAlertState(previous, current) {
   return current.map(m => ({ ...m, alertStatus: ['pending', 'unknown'].includes(m.status)
     ? old.get(m.id)?.alertStatus || old.get(m.id)?.status || m.status : m.status }));
 }
-export function downCount(snapshot) { return (snapshot?.monitors || []).filter(m => m.status === 'down').length; }
+export function countedMonitors(snapshot) {
+  return (snapshot?.monitors || []).filter(m => snapshot.monitorAlerts?.[m.id] !== 'ignore');
+}
+export function downCount(snapshot) { return countedMonitors(snapshot).filter(m => m.status === 'down').length; }
 export function badgeCleared(snapshot) {
   return !snapshot?.error && snapshot?.clearedDownCount > 0 && snapshot.clearedDownCount === downCount(snapshot);
 }
 export function carryBadgeState(previous, current) {
   const next = { ...current };
+  const choices = current.monitorAlerts ?? previous?.monitorAlerts;
+  if (choices) {
+    const now = Date.now();
+    next.monitorAlerts = Object.fromEntries(Object.entries(choices).filter(([, value]) => value === 'ignore' || value > now));
+  }
   delete next.clearedDownCount;
   // Failed checks do not establish a new count; keep the acknowledgement but
   // always let the connection-error badge show until checks succeed again.
@@ -115,10 +124,11 @@ export function badge(snapshot) {
   if (snapshot.error) return { text: '?', color: '#b45309', title: 'Kuma Notifier — connection unavailable; cached results may be stale' };
   const down = downCount(snapshot);
   const cleared = badgeCleared(snapshot);
-  const uncertain = snapshot.monitors.some(m => ['unknown', 'pending'].includes(m.status));
+  const counted = countedMonitors(snapshot);
+  const uncertain = counted.some(m => ['unknown', 'pending'].includes(m.status));
   return { text: down ? (cleared ? '' : down > 99 ? '99+' : String(down)) : uncertain ? '!' : '',
     color: down ? '#dc2626' : uncertain ? '#b45309' : '#16a34a',
-    title: `Kuma Notifier — ${down} down · ${snapshot.monitors.length} monitors${cleared ? ' · badge hidden until count changes' : ''}` };
+    title: `Kuma Notifier — ${down} down · ${counted.length} monitors${cleared ? ' · badge hidden until count changes' : ''}` };
 }
 export function monitorUrl(config, id) {
   return config.mode === 'public' ? config.publicUrl || `${config.url}/status/${encodeURIComponent(config.slug)}` : `${config.url}/dashboard${id ? `/${encodeURIComponent(id)}` : ''}`;

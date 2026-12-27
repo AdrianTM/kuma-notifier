@@ -142,3 +142,12 @@ test('authenticated groups use ancestor paths without duplicating the monitor na
   assert.equal(Object.hasOwn(result[0], 'path'), false);
   assert.equal(Object.hasOwn(result[0], 'pathName'), false);
 });
+
+test('monitor snooze expires at its deadline while ignore stays active', () => {
+  const up = [{ id: '1', status: 'up' }];
+  const down = [{ id: '1', status: 'down' }];
+  assert.equal(transitions(up, down, DEFAULTS, 99, { 1: 100 }).length, 0);
+  assert.equal(transitions(up, down, DEFAULTS, 100, { 1: 100 }).length, 1);
+  assert.equal(transitions(up, down, DEFAULTS, 100, { 1: 'ignore' }).length, 0);
+  assert.equal(badge({ monitors: [{ id: '1', status: 'unknown' }], monitorAlerts: { 1: 'ignore' } }).text, '');
+});

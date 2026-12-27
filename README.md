@@ -9,7 +9,7 @@ A Firefox-first browser extension that puts Uptime Kuma monitor health in your t
 - Browse a searchable monitor list with problems first, status filters, response times, and 24-hour uptime when available.
 - Open a monitor in Kuma directly from the popup.
 - Receive optional desktop alerts for outages and recoveries.
-- Snooze alerts for one hour or resume them from the popup header, next to Settings.
+- Snooze all alerts for 1, 4, or 8 hours or resume them from the popup header, next to Settings.
 - Clear the down-count badge until the number changes, with an option to show it again.
 - Refresh manually or check automatically every 1, 2, 5, or 10 minutes.
 - View clearly marked cached results when the connection is unavailable.
@@ -68,6 +68,8 @@ Your browser must be able to reach the instance. Remote servers require HTTPS; H
 - **`!`** means some monitors are pending or unknown and none are known to be down.
 - **`?`** means the connection is unavailable; cached results may be stale.
 - No badge means no known down monitors, or that no instance has been configured. Hover over the icon for details.
+
+Use **Alerts** beside a monitor to snooze its desktop alerts for 1, 4, or 6 hours. **Ignore** also removes it from the summary, badge and status filters until you choose **Resume** from the same menu. Find these monitors under **All monitors**, **Ignored** or **Snoozed**. These choices apply only in this browser and reset when you switch sources or disconnect. Resuming all alerts leaves individual choices in place.
 
 Use **Clear badge** below the popup summary to hide the current down count until it changes. For example, clearing `3` keeps the badge hidden while three monitors are down; a change to `4` or `2` shows the new count. A change to zero resets this choice, so the next outage shows normally. **Show badge** restores it immediately. The choice survives browser restarts; the popup still lists all monitors and desktop alerts continue. Connection errors still show `?`. The comparison uses the count, so replacing one down monitor with another at the same count keeps the badge hidden.
 
