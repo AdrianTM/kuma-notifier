@@ -305,3 +305,16 @@ test('connection failures are scoped to the saved source and notification errors
   assert.equal(app.data.snapshot.error, 'Fixture offline');
   assert.equal(app.data.snapshot.failedChecks, 3);
 });
+
+test('outage start survives a failed check and same-source save but not a source switch', async () => {
+  const monitors = [{ id: '1', status: 'down', downSince: 100 }];
+  const app = await background({ config, snapshot: { monitors, updatedAt: 200 } });
+  await failChecks(app, 1);
+  assert.equal(app.data.snapshot.updatedAt, 200);
+  assert.equal(app.data.snapshot.monitors[0].downSince, 100);
+  app.setCollect(async () => ({ monitors: [{ id: '1', status: 'down' }] }));
+  await app.send({ type: 'save', config });
+  assert.equal(app.data.snapshot.monitors[0].downSince, 100);
+  await app.send({ type: 'save', config: { ...config, slug: 'other' } });
+  assert.equal(app.data.snapshot.monitors[0].downSince, app.data.snapshot.updatedAt);
+});

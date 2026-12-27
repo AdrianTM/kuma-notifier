@@ -69,6 +69,8 @@ Your browser must be able to reach the instance. Remote servers require HTTPS; H
 - **`?`** means the connection is unavailable; cached results may be stale.
 - No badge means no known down monitors, or that no instance has been configured. Hover over the icon for details.
 
+**Down for** shows how long the extension has observed an outage, as of the last successful check. Hover over the monitor for the first observation and last check times. The outage may have started earlier. Pending, unknown and missed checks do not reset the clock, so a recovery between checks can go unnoticed. An up, paused or maintenance status ends the recorded outage.
+
 After three consecutive failed automatic or manual checks, **Kuma Notifier** sends one connection alert. A successful check resets the count. During a global snooze, the alert waits for another failed check after the snooze ends. Click the alert to open Settings. You can turn connection alerts off independently under **Stay informed**. On upgrade, the initial setting follows your outage alert preference.
 
 Use **Alerts** beside a monitor to snooze its desktop alerts for 1, 4, or 6 hours. **Ignore** also removes it from the summary, badge and status filters until you choose **Resume** from the same menu. Find these monitors under **All monitors**, **Ignored** or **Snoozed**. These choices apply only in this browser and reset when you switch sources or disconnect. Resuming all alerts leaves individual choices in place.

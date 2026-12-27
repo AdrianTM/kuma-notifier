@@ -5,3 +5,4 @@
 .popup .subtle:hover,.monitor-alerts:hover{box-shadow:inset 0 0 0 1px var(--accent)}
 .monitor-row{display:flex;align-items:center;border-bottom:1px solid var(--border)}
 .monitor-alerts{width:88px;padding:4px 5px;font-size:11px;background:var(--panel);color:var(--text);border-color:var(--muted)}
+.status.outage{text-transform:none;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}

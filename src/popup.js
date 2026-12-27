@@ -1,5 +1,5 @@
 import { api } from './browser.js';
-import { monitorUrl, countedMonitors, downCount, badgeCleared, sourceKey } from './core.js';
+import { monitorUrl, countedMonitors, downCount, badgeCleared, sourceKey, outageDuration } from './core.js';
 const $ = id => document.getElementById(id);
 let config, snapshot;
 const priority = { down: 0, pending: 1, unknown: 2, maintenance: 3, up: 4, paused: 5 };
@@ -65,7 +65,13 @@ function render() {
     const details = [m.group, m.ping != null ? `${m.ping} ms` : '', m.uptime != null ? `${(m.uptime * 100).toFixed(2)}% · 24h` : ''].filter(Boolean).join(' · ');
     info.append(element('span', 'monitor-name', m.name), element('span', 'monitor-detail', m.status === 'down' && m.message ? m.message : details || 'No recent metrics'));
     link.title = [m.name, m.message, m.time ? `Last heartbeat: ${m.time} UTC` : ''].filter(Boolean).join('\n');
-    link.append(element('span', `dot ${m.status}`), info, element('span', 'status', m.status));
+    const status = element('span', 'status', m.status);
+    if (m.status === 'down' && Number.isFinite(m.downSince) && snapshot.updatedAt) {
+      status.classList.add('outage');
+      status.textContent = `Down for ${outageDuration(m.downSince, snapshot.updatedAt)}`;
+      link.title += `\nFirst observed down: ${new Date(m.downSince).toLocaleString()}\nLast checked: ${new Date(snapshot.updatedAt).toLocaleString()}`;
+    }
+    link.append(element('span', `dot ${m.status}`), info, status);
     const row = element('li', 'monitor-row');
     row.append(link, alertMenu(m));
     return row;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, baseUrl, validateConfig, requireSecureConnection, hostPermission, publicConnection, connectionFromManifest, normalize, transitions, successfulCheck, carryAlertState, carryBadgeState, downCount, badgeCleared, badge, monitorUrl, sourceKey } from '../src/core.js';
+import { DEFAULTS, baseUrl, validateConfig, requireSecureConnection, hostPermission, publicConnection, connectionFromManifest, normalize, transitions, successfulCheck, outageDuration, carryAlertState, carryBadgeState, downCount, badgeCleared, badge, monitorUrl, sourceKey } from '../src/core.js';
 test('remote connections require encryption while loopback fixtures remain available', () => {
   for (const url of ['https://kuma.example.com', 'http://localhost:3001', 'http://127.0.0.1:3001', 'http://[::1]:3001']) assert.doesNotThrow(() => requireSecureConnection(url));
   for (const url of ['http://kuma.example.com', 'http://100.80.2.1:3001', 'http://localhost.example.com', 'ftp://localhost']) {
@@ -218,4 +218,27 @@ test('resuming directly into a down status alerts once and respects mutes', () =
     assert.deepEqual(successfulCheck({ ...paused, monitorAlerts: { 1: choice } }, down, DEFAULTS, 200).changes, []);
   }
   assert.deepEqual(successfulCheck(null, down, DEFAULTS, 200).changes, []);
+});
+
+test('outage duration uses first observation and resets for new incidents and sources', () => {
+  const check = (previous, status, now) => successfulCheck(previous, [{ id: '1', status, time: '2020-01-01' }], DEFAULTS, now).snapshot;
+  const first = check(null, 'down', 100);
+  assert.equal(first.monitors[0].downSince, 100);
+  const uncertain = check(check(first, 'pending', 200), 'unknown', 300);
+  assert.equal(check(uncertain, 'down', 400).monitors[0].downSince, 100);
+  for (const status of ['up', 'paused', 'maintenance']) {
+    const ended = check(first, status, 200);
+    assert.equal(ended.monitors[0].downSince, undefined);
+    assert.equal(check(ended, 'down', 300).monitors[0].downSince, 300);
+  }
+  const legacy = { updatedAt: 50, monitors: [{ id: '1', status: 'down' }] };
+  assert.equal(check(legacy, 'down', 200).monitors[0].downSince, 50);
+  assert.equal(check(first, 'down', 90).monitors[0].downSince, 90);
+  assert.equal(check(null, 'down', 500).monitors[0].downSince, 500);
+});
+
+test('outage duration formats minutes, hours and days without rounding up', () => {
+  for (const [minutes, label] of [[0, '<1m'], [0.99, '<1m'], [1, '1m'], [59, '59m'], [60, '1h 0m'], [135, '2h 15m'], [1440, '1d 0h'], [3010, '2d 2h']]) {
+    assert.equal(outageDuration(1000, 1000 + minutes * 60000), label);
+  }
 });

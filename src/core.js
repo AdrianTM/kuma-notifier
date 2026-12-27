@@ -115,7 +115,7 @@ export function transitions(previous, current, config, now = Date.now(), monitor
   return changes;
 }
 export function successfulCheck(previous, monitors, config, now = Date.now()) {
-  const current = carryAlertState(previous?.monitors, monitors);
+  const current = carryAlertState(previous?.monitors, monitors, now, previous?.updatedAt);
   const reminders = new Set();
   if (config.outages && !(config.snoozeUntil > now)) {
     for (const m of previous?.monitors || []) {
@@ -132,13 +132,28 @@ export function successfulCheck(previous, monitors, config, now = Date.now()) {
   const snapshot = carryBadgeState(previous, { monitors: current, updatedAt: now, error: null });
   return { snapshot, changes };
 }
-export function carryAlertState(previous, current) {
+export function carryAlertState(previous, current, now = Date.now(), lastCheck = now) {
   const old = new Map((previous || []).map(m => [m.id, m]));
   return current.map(m => {
-    const before = alertBaseline(old.get(m.id));
+    const prior = old.get(m.id);
+    const before = alertBaseline(prior);
     const preserve = before && before !== 'paused' && ['pending', 'unknown'].includes(m.status);
-    return { ...m, alertStatus: preserve ? before : m.status };
+    const next = { ...m, alertStatus: preserve ? before : m.status };
+    if (next.alertStatus === 'down') {
+      // Kuma's latest heartbeat time changes throughout an outage.
+      const start = before === 'down' ? prior.downSince ?? lastCheck : now;
+      next.downSince = Number.isFinite(start) && start <= now ? start : now;
+    }
+    return next;
   });
+}
+export function outageDuration(start, end) {
+  const minutes = Math.floor(Math.max(0, end - start) / 60000);
+  if (minutes < 1) return '<1m';
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ${minutes % 60}m`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 export function countedMonitors(snapshot) {
   return (snapshot?.monitors || []).filter(m => snapshot.monitorAlerts?.[m.id] !== 'ignore');

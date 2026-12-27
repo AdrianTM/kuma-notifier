@@ -149,6 +149,7 @@ try:
  assert badge_text()==''
  assert js("return document.getElementById('clear-badge').textContent;")=='Show badge'
  assert js("return document.querySelector('.stat.down b').textContent;")=='1'
+ assert js("return document.querySelector('.status.outage').textContent;")=='Down for <1m'
  click_badge_button('1')
  goto(extension+'popup.html')
  click_badge_button('')
@@ -175,7 +176,12 @@ try:
  goto(extension+'popup.html')
  click_badge_button('')
  print('PASS: clear/show badge, unchanged refresh, popup reopen, count changes, stale clicks, and connection reset')
- time.sleep(.2)
+ # Simulate a longer outage without sleeping through a polling interval.
+ asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get('snapshot').then(({snapshot})=>{snapshot.monitors[0].downSince=snapshot.updatedAt-135*60000;return browser.storage.local.set({snapshot});}).then(done);")
+ goto(extension+'popup.html')
+ assert js("return document.querySelector('.status.outage').textContent;")=='Down for 2h 15m'
+ assert js("return document.querySelector('.monitor').title.includes('First observed down') && document.querySelector('.monitor-detail').textContent.includes('Connection refused');")
+ print('PASS: observed outage duration, timestamp and failure message')
  Path(tempfile.gettempdir(),'kuma-popup.png').write_bytes(base64.b64decode(request('GET',prefix+'/screenshot')))
  js("document.getElementById('search').value='Website';document.getElementById('search').dispatchEvent(new Event('input'));")
  assert js("return document.querySelectorAll('.monitor').length;")==1
