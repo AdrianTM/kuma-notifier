@@ -202,3 +202,20 @@ test('uncertain samples defer snooze reminders until down is confirmed', () => {
   assert.deepEqual(up.changes, sample('up'));
   assert.deepEqual(successfulCheck(up.snapshot, sample('down'), DEFAULTS, 500).changes, sample('down'));
 });
+
+test('resuming directly into a down status alerts once and respects mutes', () => {
+  const snapshot = active => normalize([{ id: 1, active }], { 1: [{ status: 0 }] });
+  const paused = successfulCheck(null, snapshot(false), DEFAULTS, 100).snapshot;
+  const down = snapshot(true);
+  assert.equal(paused.monitors[0].status, 'paused');
+  const resumed = successfulCheck(paused, down, DEFAULTS, 200);
+  assert.deepEqual(resumed.changes, down);
+  assert.deepEqual(successfulCheck(resumed.snapshot, down, DEFAULTS, 300).changes, []);
+  for (const settings of [{ outages: false }, { snoozeUntil: 300 }]) {
+    assert.deepEqual(successfulCheck(paused, down, { ...DEFAULTS, ...settings }, 200).changes, []);
+  }
+  for (const choice of ['ignore', 300]) {
+    assert.deepEqual(successfulCheck({ ...paused, monitorAlerts: { 1: choice } }, down, DEFAULTS, 200).changes, []);
+  }
+  assert.deepEqual(successfulCheck(null, down, DEFAULTS, 200).changes, []);
+});

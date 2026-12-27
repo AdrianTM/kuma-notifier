@@ -106,7 +106,7 @@ export function transitions(previous, current, config, now = Date.now(), monitor
     if (choice === 'ignore' || choice > now) continue;
     const before = alertBaseline(old.get(m.id));
     if (m.status === 'down' && config.outages) {
-      if (['up', 'pending', 'unknown', 'maintenance'].includes(before)) changes.push(m);
+      if (['up', 'pending', 'unknown', 'maintenance', 'paused'].includes(before)) changes.push(m);
       else if (before === 'down' && reminders.has(m.id)) {
         changes.push({ ...m, reminder: true });
       }
