@@ -31,6 +31,16 @@ test('custom-domain discovery uses only Kuma manifest paths on the permitted ori
   }
   assert.throws(() => validateConfig({ mode: 'public', ...connection, publicUrl: 'https://other.example' }));
 });
+test('directory URLs keep their slash through discovery and save, independently of the API base', () => {
+  const directory = 'https://status.example/kuma/';
+  const page = publicConnection(directory + '?view=all#top');
+  assert.equal(page.publicUrl, directory);
+  assert.equal(page.url, 'https://status.example/kuma');
+  const connection = connectionFromManifest(page.publicUrl, 'api/status-page/main/manifest.json');
+  const config = validateConfig({ mode: 'public', ...connection });
+  assert.equal(config.url, 'https://status.example/kuma');
+  assert.equal(monitorUrl(config), directory);
+});
 test('accepts private hosts and subpaths but rejects credentials and non-HTTP URLs', () => {
   assert.equal(baseUrl('http://100.80.2.1:3001/'), 'http://100.80.2.1:3001');
   assert.equal(hostPermission('http://100.80.2.1:3001/'), 'http://100.80.2.1/*');

@@ -1,9 +1,12 @@
 export const DEFAULTS = { mode: 'private', url: '', slug: '', interval: 1, outages: true, recoveries: true, snoozeUntil: 0 };
-export function baseUrl(input) {
+function pageAddress(input) {
   const url = new URL(input.trim());
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Use an HTTP or HTTPS URL without embedded credentials.');
   if (url.search || url.hash) throw new Error('Use the instance base URL without a query or fragment.');
-  return url.href.replace(/\/+$/, '');
+  return url.pathname === '/' ? url.origin : url.href;
+}
+export function baseUrl(input) {
+  return pageAddress(input).replace(/\/+$/, '');
 }
 export function requireSecureConnection(input) {
   const url = new URL(input);
@@ -16,8 +19,9 @@ export function publicConnection(input, fallbackSlug = '') {
   const page = new URL(input.trim());
   // Copied page URLs can include tracking parameters or an anchor.
   page.search = ''; page.hash = '';
-  const publicUrl = baseUrl(page.href);
+  const address = pageAddress(page.href);
   const path = page.pathname.replace(/\/+$/, '');
+  const publicUrl = `${page.origin}${path}`;
   const match = path.match(/^(.*)\/status(?:\/([^/]+))?$/);
   if (match) {
     const slug = match[2] ? decodeURIComponent(match[2]) : 'default';
@@ -25,14 +29,15 @@ export function publicConnection(input, fallbackSlug = '') {
     return { url: `${page.origin}${match[1]}`, slug, publicUrl };
   }
   if (path.endsWith('/status-page')) return { url: `${page.origin}${path.slice(0, -12)}`, slug: 'default', publicUrl };
-  return { url: publicUrl, slug: fallbackSlug.trim(), publicUrl };
+  // A directory slash determines how relative manifest links resolve.
+  return { url: publicUrl, slug: fallbackSlug.trim(), publicUrl: address };
 }
 export function connectionFromManifest(pageUrl, href) {
   const page = new URL(pageUrl);
   const manifest = new URL(href, pageUrl);
   const match = manifest.pathname.match(/^(.*)\/api\/status-page\/([a-zA-Z0-9_-]+)\/manifest\.json$/);
   if (manifest.origin !== page.origin || manifest.username || manifest.password || !match) throw new Error('No Kuma status-page information found.');
-  return { url: `${manifest.origin}${match[1]}`, slug: match[2], publicUrl: baseUrl(pageUrl) };
+  return { url: `${manifest.origin}${match[1]}`, slug: match[2], publicUrl: pageAddress(pageUrl) };
 }
 export function validateConfig(input) {
   const config = { ...DEFAULTS, ...input, url: baseUrl(input.url) };
@@ -43,7 +48,7 @@ export function validateConfig(input) {
   config.slug = String(config.slug || '').trim();
   if (config.mode === 'public' && !/^[a-zA-Z0-9_-]+$/.test(config.slug)) throw new Error('Enter the status-page slug, for example main.');
   if (config.mode === 'public' && config.publicUrl) {
-    config.publicUrl = baseUrl(config.publicUrl);
+    config.publicUrl = pageAddress(config.publicUrl);
     if (new URL(config.publicUrl).origin !== new URL(config.url).origin) throw new Error('The status page and instance must use the same host.');
   } else delete config.publicUrl;
   return config;

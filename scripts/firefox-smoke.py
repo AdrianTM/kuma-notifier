@@ -14,6 +14,9 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if state['offline']:
    self.send_response(503);self.end_headers();return
+  if self.path=='/kuma/':
+   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers()
+   self.wfile.write(b'<html><head><link rel="manifest" href="api/status-page/main/manifest.json"></head></html>');return
   if self.path=='/':
    discovery_started.set()
    allow_discovery.wait(timeout=10)
@@ -85,6 +88,9 @@ try:
    if result!='Connecting…':return result
    time.sleep(.1)
  root_url=f'http://127.0.0.1:{server.server_port}'
+ assert submit_public_url(root_url+'/kuma/')=='Connected. 2 monitors loaded.'
+ saved=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get('config').then(done);")['config']
+ assert saved['url']==root_url+'/kuma' and saved['publicUrl']==root_url+'/kuma/',saved
  assert submit_public_url(root_url,check_busy=True)=='Connected. 2 monitors loaded.'
  assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return document.getElementById('public-fields').hidden;")
