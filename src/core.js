@@ -81,12 +81,16 @@ export function normalize(monitors, heartbeats, uptime = {}) {
       uptime: typeof uptime[`${m.id}_24`] === 'number' ? uptime[`${m.id}_24`] : null };
   });
 }
+function alertBaseline(monitor) {
+  // Older snapshots can still carry "paused" after a monitor has resumed.
+  return monitor?.alertStatus === 'paused' ? monitor.status : monitor?.alertStatus || monitor?.status;
+}
 export function transitions(previous, current, config, now = Date.now(), monitorAlerts = {}) {
   if (!previous || config.snoozeUntil > now) return [];
   const old = new Map(previous.map(m => [m.id, m]));
   return current.filter(m => {
     if (monitorAlerts[m.id] === 'ignore' || monitorAlerts[m.id] > now) return false;
-    const before = old.get(m.id)?.alertStatus || old.get(m.id)?.status;
+    const before = alertBaseline(old.get(m.id));
     if (!before || before === m.status) return false;
     if (m.status === 'down') return config.outages && ['up', 'pending', 'unknown', 'maintenance'].includes(before);
     return config.recoveries && m.status === 'up' && before === 'down';
@@ -94,8 +98,11 @@ export function transitions(previous, current, config, now = Date.now(), monitor
 }
 export function carryAlertState(previous, current) {
   const old = new Map((previous || []).map(m => [m.id, m]));
-  return current.map(m => ({ ...m, alertStatus: ['pending', 'unknown'].includes(m.status)
-    ? old.get(m.id)?.alertStatus || old.get(m.id)?.status || m.status : m.status }));
+  return current.map(m => {
+    const before = alertBaseline(old.get(m.id));
+    const preserve = before && before !== 'paused' && ['pending', 'unknown'].includes(m.status);
+    return { ...m, alertStatus: preserve ? before : m.status };
+  });
 }
 export function countedMonitors(snapshot) {
   return (snapshot?.monitors || []).filter(m => snapshot.monitorAlerts?.[m.id] !== 'ignore');

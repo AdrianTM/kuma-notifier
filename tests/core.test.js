@@ -63,6 +63,17 @@ test('pending heartbeats do not duplicate outages or hide a later recovery', () 
   assert.equal(transitions(pending, [{ id: '1', status: 'down' }], DEFAULTS).length, 0);
   assert.equal(transitions(pending, [{ id: '1', status: 'up' }], DEFAULTS).length, 1);
 });
+test('resumed monitors alert once after unknown or pending, including older snapshots', () => {
+  const paused = carryAlertState(null, [{ id: '1', status: 'paused' }]);
+  const down = [{ id: '1', status: 'down' }];
+  for (const status of ['unknown', 'pending']) {
+    const resumed = carryAlertState(paused, [{ id: '1', status }]);
+    assert.equal(resumed[0].alertStatus, status);
+    assert.equal(transitions(resumed, down, DEFAULTS).length, 1);
+    assert.equal(transitions([{ id: '1', status, alertStatus: 'paused' }], down, DEFAULTS).length, 1);
+    assert.equal(transitions(carryAlertState(resumed, down), down, DEFAULTS).length, 0);
+  }
+});
 test('links preserve base path and public pages cannot link into private monitor details', () => {
   const config = { url: 'https://kuma.example/base', mode: 'public', slug: 'main' };
   assert.equal(monitorUrl(config, '1'), 'https://kuma.example/base/status/main');
