@@ -26,9 +26,14 @@ async function load() {
   mode();
 }
 function result(text, error = false) { $('result').textContent = text; $('result').className = error ? 'error' : 'success'; }
+function setBusy(busy) {
+  $('save').disabled = busy;
+  $('disconnect').disabled = busy;
+}
 $('settings-form').addEventListener('submit', async event => {
   event.preventDefault();
-  $('save').disabled = true;
+  if ($('save').disabled) return;
+  setBusy(true);
   result('Connecting…');
   try {
     let draft = { ...current, ...Object.fromEntries(['mode', 'url', 'slug', 'interval'].map(k => [k, $(k).value])), outages: $('outages').checked, recoveries: $('recoveries').checked };
@@ -63,11 +68,15 @@ $('settings-form').addEventListener('submit', async event => {
     await load();
     result(`Connected. ${response.value.monitors.length} monitors loaded.`);
   } catch (error) { result(error.message, true); }
-  finally { $('save').disabled = false; }
+  finally { setBusy(false); }
 });
 $('disconnect').addEventListener('click', async () => {
-  const response = await api.runtime.sendMessage({ type: 'disconnect' });
-  if (!response.ok) return result(response.error, true);
-  await load(); result('Disconnected. Saved token and monitor data removed.');
+  setBusy(true);
+  try {
+    const response = await api.runtime.sendMessage({ type: 'disconnect' });
+    if (!response.ok) return result(response.error, true);
+    await load(); result('Disconnected. Saved token and monitor data removed.');
+  } catch (error) { result(error.message, true); }
+  finally { setBusy(false); }
 });
 load();

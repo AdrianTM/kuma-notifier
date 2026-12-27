@@ -7,12 +7,16 @@ import urllib.request,json,zipfile,time,base64,threading,subprocess,os,tempfile
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 state={'status':1,'second_status':1,'offline':False,'discover':True}
+discovery_started=threading.Event()
+allow_discovery=threading.Event()
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args): print('HTTP',args,flush=True)
  def do_GET(self):
   if state['offline']:
    self.send_response(503);self.end_headers();return
   if self.path=='/':
+   discovery_started.set()
+   allow_discovery.wait(timeout=10)
    self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers()
    self.wfile.write(b'<html><head><link rel="manifest" href="/api/status-page/main/manifest.json"></head></html>' if state['discover'] else b'<html></html>');return
   if '/heartbeat/' in self.path:
@@ -66,21 +70,28 @@ try:
  assert data['config']['slug']=='main' and data['config']['url']==f'http://127.0.0.1:{server.server_port}'
  assert js("return document.getElementById('url').value;").endswith('/status/main')
  # A custom-domain-style root URL should discover the slug without exposing a field.
- def submit_public_url(url):
+ def submit_public_url(url,check_busy=False):
   js("document.getElementById('url').value=arguments[0];document.getElementById('url').dispatchEvent(new Event('input'));",[url])
   button=request('POST',prefix+'/element',{'using':'css selector','value':'#save'})['element-6066-11e4-a52e-4f735466cecf']
   request('POST',prefix+'/element/'+button+'/click',{})
+  if check_busy:
+   try:
+    assert discovery_started.wait(timeout=5)
+    assert js("return document.getElementById('save').disabled && document.getElementById('disconnect').disabled;")
+   finally:allow_discovery.set()
   for _ in range(300):
    result=js("return document.getElementById('result').textContent;")
    if result!='Connecting…':return result
    time.sleep(.1)
  root_url=f'http://127.0.0.1:{server.server_port}'
- assert submit_public_url(root_url)=='Connected. 2 monitors loaded.'
+ assert submit_public_url(root_url,check_busy=True)=='Connected. 2 monitors loaded.'
+ assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return document.getElementById('public-fields').hidden;")
  assert js("return document.getElementById('url').value;")==root_url
  # Saving again reuses the discovered slug. Editing the URL clears it.
  state['discover']=False
  assert 'Couldn’t detect' in submit_public_url(root_url)
+ assert js("return !document.getElementById('save').disabled && !document.getElementById('disconnect').disabled;")
  assert js("return !document.getElementById('public-fields').hidden && document.getElementById('slug').required;")
  js("document.getElementById('slug').value='main';")
  button=request('POST',prefix+'/element',{'using':'css selector','value':'#save'})['element-6066-11e4-a52e-4f735466cecf']
