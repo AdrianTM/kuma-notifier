@@ -14,13 +14,13 @@ Remote connections must use HTTPS. Unencrypted HTTP is allowed only for loopback
 
 ## Local storage
 
-The browser profile stores the connection URL, status-page slug, notification and refresh settings, snooze expiration, per-monitor ignore and snooze choices keyed by monitor ID, login token (for account connections), and latest monitor snapshot. The snapshot can include monitor names, groups, statuses, messages, timestamps, response times, and uptime values.
+The browser profile stores the connection URL, status-page slug, notification and refresh settings, snooze expiration, per-monitor ignore and snooze choices keyed by monitor ID, login token (for account connections), the number of consecutive failed checks, whether a connection alert was sent, and the latest monitor snapshot. The snapshot can include monitor names, groups, statuses, messages, timestamps, response times, and uptime values.
 
 Passwords and two-factor codes are used for sign-in and are never saved by the extension. Full private monitor configurations are not retained. Browser local storage is not an encrypted password vault, and a stored token has the privileges of its Kuma account.
 
 ## Notifications and links
 
-If enabled, desktop notifications send monitor names and outage or recovery status to your operating system's notification service. Those details may appear on the lock screen depending on your OS settings. Clicking a monitor, the Open Kuma button, or a notification opens the configured Kuma website in a browser tab, where that website's own privacy practices apply.
+If enabled, desktop notifications send monitor names and outage or recovery status to your operating system's notification service. Connection alerts report the number of failed checks without including the server address or error details. Those details may appear on the lock screen depending on your OS settings. Clicking a monitor, the Open Kuma button, or a monitor notification opens the configured Kuma website in a browser tab, where that website's own privacy practices apply. Clicking a connection alert opens the extension’s Settings.
 
 ## Your choices and deletion
 

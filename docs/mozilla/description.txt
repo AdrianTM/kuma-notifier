@@ -3,7 +3,7 @@ Keep an eye on your Uptime Kuma monitors without leaving a dashboard open.
 Kuma Notifier puts the number of down monitors on your Firefox toolbar. Click the icon to see a searchable list with problems first, status filters, response times, and 24-hour uptime when available.
 
 • Connect with your Kuma account, or paste a published status-page URL.
-• Receive optional desktop alerts for outages and recoveries.
+• Receive optional desktop alerts for outages, recoveries, and three consecutive failed Kuma checks.
 • Clear the down-count badge until the count changes, or show it again manually.
 • Snooze all alerts for 1, 4, or 8 hours or resume them beside Settings. You can also ignore or snooze individual monitors.
 • Refresh manually or check every 1, 2, 5, or 10 minutes.

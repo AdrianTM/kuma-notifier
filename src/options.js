@@ -1,5 +1,5 @@
 import { api, hasFirefoxDataConsent } from './browser.js';
-import { DEFAULTS, validateConfig, hostPermission, publicConnection, connectionFromManifest, monitorUrl, requireSecureConnection } from './core.js';
+import { DEFAULTS, withDefaults, validateConfig, hostPermission, publicConnection, connectionFromManifest, monitorUrl, requireSecureConnection } from './core.js';
 const $ = id => document.getElementById(id);
 const defaultCredentialsHint = $('credentials-hint').textContent;
 let current = { ...DEFAULTS };
@@ -32,11 +32,11 @@ async function readConfig() {
 }
 async function load() {
   const config = await readConfig();
-  current = { ...DEFAULTS, ...config };
+  current = withDefaults(config);
   for (const key of ['mode', 'url', 'slug', 'interval']) $(key).value = current[key];
   if (config?.mode === 'public') $('url').value = monitorUrl(config);
   needsSlug = false;
-  for (const key of ['outages', 'recoveries']) $(key).checked = current[key];
+  for (const key of ['outages', 'recoveries', 'connectionAlerts']) $(key).checked = current[key];
   $('disconnect').hidden = !config;
   mode();
 }
@@ -58,7 +58,8 @@ $('settings-form').addEventListener('submit', async event => {
   setBusy(true);
   result('Connecting…');
   try {
-    let draft = { ...current, ...Object.fromEntries(['mode', 'url', 'slug', 'interval'].map(k => [k, $(k).value])), outages: $('outages').checked, recoveries: $('recoveries').checked };
+    let draft = { ...current, ...Object.fromEntries(['mode', 'url', 'slug', 'interval'].map(k => [k, $(k).value])) };
+    for (const key of ['outages', 'recoveries', 'connectionAlerts']) draft[key] = $(key).checked;
     if (draft.mode === 'public') {
       // The public page and its discovered API can live under different paths.
       if (!needsSlug && current.mode === 'public' && draft.url === current.publicUrl && draft.slug === current.slug) {
@@ -70,7 +71,7 @@ $('settings-form').addEventListener('submit', async event => {
     requireSecureConnection(draft.url);
     // Request inside the user gesture before other asynchronous work.
     const request = { origins: [hostPermission(draft.url)] };
-    if (draft.outages || draft.recoveries) request.permissions = ['notifications'];
+    if (draft.outages || draft.recoveries || draft.connectionAlerts) request.permissions = ['notifications'];
     if (draft.mode === 'private' && hasFirefoxDataConsent) request.data_collection = ['authenticationInfo'];
     if (!await api.permissions.request(request)) throw new Error('Access was not granted. Please grant host access to connect.');
     if (draft.mode === 'public' && !draft.slug) {

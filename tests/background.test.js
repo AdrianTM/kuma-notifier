@@ -237,3 +237,71 @@ test('per-monitor expiry survives failures and combines with new outages on save
   assert.equal(app.notifications[0].message, 'API: still down after snooze\nWeb: down');
   assert.deepEqual(app.data.snapshot.monitorAlerts, { 2: 'ignore' });
 });
+
+async function failChecks(app, count) {
+  app.setCollect(async () => { throw new Error('Fixture offline'); });
+  for (let i = 0; i < count; i++) assert.ok((await app.send({ type: 'refresh' })).ok);
+}
+
+test('connection alerts persist across restarts, fire once after three failures and reset on success', async () => {
+  const snapshot = { updatedAt: 100, monitors: [{ id: '1', status: 'down' }], clearedDownCount: 1 };
+  const app = await background({ config, snapshot });
+  await failChecks(app, 2);
+  assert.equal(app.notifications.length, 0);
+  const reopened = await background(app.data);
+  await failChecks(reopened, 2);
+  assert.equal(reopened.notifications.length, 1);
+  assert.equal(reopened.notifications[0].id, 'kuma-connection');
+  assert.match(reopened.notifications[0].message, /3 consecutive checks/);
+  assert.deepEqual(reopened.data.snapshot.monitors, snapshot.monitors);
+  assert.equal(reopened.data.snapshot.updatedAt, 100);
+  assert.equal(badge(reopened.data.snapshot).text, '?');
+  let opened = false;
+  reopened.api.runtime.openOptionsPage = async () => { opened = true; };
+  await reopened.api.notifications.onClicked.listeners[0]('kuma-connection');
+  assert.ok(opened);
+  const again = await background(reopened.data);
+  await failChecks(again, 1);
+  assert.equal(again.notifications.length, 0);
+  again.setCollect(async () => ({ monitors: snapshot.monitors }));
+  await again.send({ type: 'refresh' });
+  assert.equal(badge(again.data.snapshot).text, '');
+  await failChecks(again, 3);
+  assert.equal(again.notifications.length, 1);
+});
+
+test('connection alerts honor global snooze, permissions, consent and their own preference', async () => {
+  for (const settings of [{ outages: false }, { connectionAlerts: false }]) {
+    const app = await background({ config: { ...config, ...settings } });
+    await failChecks(app, 4);
+    assert.equal(app.notifications.length, 0);
+  }
+  const revoked = await background({ config: { ...config, mode: 'private' } }, { consent: false });
+  await failChecks(revoked, 4);
+  assert.equal(revoked.notifications.length, 0);
+  assert.equal(revoked.data.snapshot.failedChecks, undefined);
+  const app = await background({ config: { ...config, connectionAlerts: true, outages: false, recoveries: false } });
+  await app.send({ type: 'snooze', enabled: true });
+  await failChecks(app, 3);
+  assert.equal(app.notifications.length, 0);
+  await app.send({ type: 'snooze', enabled: false });
+  app.api.permissions.contains = async () => false;
+  await failChecks(app, 1);
+  assert.equal(app.notifications.length, 0);
+  app.api.permissions.contains = async () => true;
+  await failChecks(app, 1);
+  assert.equal(app.notifications.length, 1);
+});
+
+test('connection failures are scoped to the saved source and notification errors preserve the check error', async () => {
+  const app = await background({ config });
+  await failChecks(app, 2);
+  app.setCollect(async () => ({ monitors: [] }));
+  await app.send({ type: 'save', config: { ...config, slug: 'other' } });
+  await failChecks(app, 2);
+  assert.equal(app.notifications.length, 0);
+  app.api.notifications.create = async () => { throw new Error('OS unavailable'); };
+  await failChecks(app, 1);
+  assert.equal(app.data.snapshot.error, 'Fixture offline');
+  assert.equal(app.data.snapshot.failedChecks, 3);
+});

@@ -1,7 +1,8 @@
 import { api, authenticationConsentGranted, requireAuthenticationConsent } from './browser.js';
-import { validateConfig, sourceKey, hostPermission, successfulCheck, carryBadgeState, downCount, badge, monitorUrl } from './core.js';
+import { validateConfig, withDefaults, sourceKey, hostPermission, successfulCheck, carryBadgeState, downCount, badge, monitorUrl } from './core.js';
 import { privateSnapshot, publicSnapshot } from './kuma.js';
 
+const FAILURE_THRESHOLD = 3;
 let queue = Promise.resolve();
 function serialize(task) {
   const result = queue.then(task);
@@ -15,38 +16,59 @@ async function paint(snapshot) {
 async function schedule(config) {
   await api.alarms.create('refresh', { periodInMinutes: config.interval, delayInMinutes: config.interval });
 }
+class KumaCheckError extends Error {}
 async function collect(config, token, credentials) {
   validateConfig(config);
   if (config.mode === 'private') await requireAuthenticationConsent();
-  return config.mode === 'public' ? publicSnapshot(config) : privateSnapshot(config, credentials || { token });
+  try {
+    return await (config.mode === 'public' ? publicSnapshot(config) : privateSnapshot(config, credentials || { token }));
+  } catch (error) {
+    throw new KumaCheckError(error.message, { cause: error });
+  }
+}
+async function desktopAlert(id, title, message) {
+  if (!await api.permissions.contains({ permissions: ['notifications'] })) return false;
+  await api.notifications.create(id, {
+    type: 'basic', iconUrl: api.runtime.getURL('icons/icon-128.png'), title, message,
+  });
+  return true;
 }
 async function notify(changes) {
-  if (!changes.length || !await api.permissions.contains({ permissions: ['notifications'] })) return;
+  if (!changes.length) return;
   const down = changes.filter(m => m.status === 'down').length;
   const up = changes.length - down;
-  await api.notifications.create('kuma-status', {
-    type: 'basic', iconUrl: api.runtime.getURL('icons/icon-128.png'),
-    title: [down && `${down} monitor${down === 1 ? '' : 's'} down`, up && `${up} recovered`].filter(Boolean).join(' · '),
-    message: changes.slice(0, 5).map(m => `${m.name}: ${m.reminder ? 'still down after snooze' : m.status === 'up' ? 'recovered' : 'down'}`).join('\n') + (changes.length > 5 ? `\n…and ${changes.length - 5} more` : ''),
+  const title = [down && `${down} monitor${down === 1 ? '' : 's'} down`, up && `${up} recovered`].filter(Boolean).join(' · ');
+  const message = changes.slice(0, 5).map(m => `${m.name}: ${m.reminder ? 'still down after snooze' : m.status === 'up' ? 'recovered' : 'down'}`).join('\n') + (changes.length > 5 ? `\n…and ${changes.length - 5} more` : '');
+  await desktopAlert('kuma-status', title, message);
+}
+async function failedCheck(snapshot, config, error) {
+  const next = carryBadgeState(snapshot, {
+    ...snapshot, monitors: snapshot?.monitors || [], updatedAt: snapshot?.updatedAt || null,
+    error: error.message,
   });
+  if (error instanceof KumaCheckError) {
+    next.failedChecks = (snapshot?.failedChecks || 0) + 1;
+    if (config.connectionAlerts && !next.connectionAlerted && next.failedChecks >= FAILURE_THRESHOLD && config.snoozeUntil <= Date.now()) {
+      next.connectionAlerted = await desktopAlert('kuma-connection', 'Kuma connection problem',
+        `${next.failedChecks} consecutive checks failed. Open Settings to check your connection.`).catch(() => false);
+    }
+  }
+  await api.storage.local.set({ snapshot: next });
+  await paint(next);
+  return next;
 }
 async function refresh() {
   const { config, token, snapshot } = await api.storage.local.get(['config', 'token', 'snapshot']);
   if (!config?.url) return;
-  try {
-    const result = await collect(config, token);
-    const { snapshot: next, changes } = successfulCheck(snapshot, result.monitors, config);
-    await api.storage.local.set({ snapshot: next });
-    await paint(next);
-    // Notification permission or OS errors must not turn a successful refresh into a connection failure.
-    await notify(changes).catch(() => {});
-    return next;
-  } catch (error) {
-    const next = carryBadgeState(snapshot, { monitors: snapshot?.monitors || [], updatedAt: snapshot?.updatedAt || null, error: error.message });
-    await api.storage.local.set({ snapshot: next });
-    await paint(next);
-    return next;
-  }
+  let result;
+  try { result = await collect(config, token); }
+  catch (error) { return failedCheck(snapshot, withDefaults(config), error); }
+  const { snapshot: next, changes } = successfulCheck(snapshot, result.monitors, config);
+  await api.storage.local.set({ snapshot: next });
+  await paint(next);
+  // Notification permission or OS errors must not turn a successful refresh into a connection failure.
+  await notify(changes).catch(() => {});
+  return next;
 }
 async function handle(message) {
   if (message.type === 'refresh') return refresh();
@@ -146,6 +168,7 @@ async function start() {
 api.runtime.onInstalled.addListener(() => serialize(start));
 api.runtime.onStartup.addListener(() => serialize(start));
 async function notificationClicked(id) {
+  if (id === 'kuma-connection') return api.runtime.openOptionsPage();
   if (id !== 'kuma-status') return;
   const { config } = await api.storage.local.get('config');
   if (config) await api.tabs.create({ url: monitorUrl(config) });

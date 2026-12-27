@@ -58,6 +58,9 @@ try:
  print('Permissions:',asyncjs("const done=arguments[arguments.length-1];browser.permissions.getAll().then(done);"),flush=True)
  js("document.getElementById('mode').value='public';document.getElementById('mode').dispatchEvent(new Event('change'));document.getElementById('url').value=arguments[0];document.getElementById('url').dispatchEvent(new Event('input'));",[f'http://127.0.0.1:{server.server_port}/status/main/'])
  assert js("return document.getElementById('public-fields').hidden;")
+ # Connection alerts alone should request notification access.
+ js("document.getElementById('outages').checked=false;document.getElementById('recoveries').checked=false;")
+ assert js("return document.getElementById('connectionAlerts').checked;")
  button=request('POST',prefix+'/element',{'using':'css selector','value':'#save'})['element-6066-11e4-a52e-4f735466cecf']
  request('POST',prefix+'/element/'+button+'/click',{})
  for _ in range(300):
@@ -69,6 +72,9 @@ try:
  assert result=='Connected. 2 monitors loaded.',result
  data=asyncjs("const done=arguments[arguments.length-1];browser.storage.local.get().then(done);")
  assert data.get('token') is None
+ assert data['config']['connectionAlerts'] and not data['config']['outages'] and not data['config']['recoveries']
+ assert asyncjs("const done=arguments[arguments.length-1];browser.permissions.contains({permissions:['notifications']}).then(done);")
+ js("document.getElementById('outages').checked=true;document.getElementById('recoveries').checked=true;")
  assert 'password' not in json.dumps(data)
  assert data['config']['slug']=='main' and data['config']['url']==f'http://127.0.0.1:{server.server_port}'
  assert js("return document.getElementById('url').value;").endswith('/status/main')

@@ -1,4 +1,10 @@
-export const DEFAULTS = { mode: 'private', url: '', slug: '', interval: 1, outages: true, recoveries: true, snoozeUntil: 0 };
+export const DEFAULTS = { mode: 'private', url: '', slug: '', interval: 1, outages: true, recoveries: true, connectionAlerts: true, snoozeUntil: 0 };
+export function withDefaults(input) {
+  const config = { ...DEFAULTS, ...input };
+  // Existing profiles inherit their outage preference until they save this setting.
+  config.connectionAlerts = input?.connectionAlerts ?? config.outages;
+  return config;
+}
 function pageAddress(input) {
   const url = new URL(input.trim());
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Use an HTTP or HTTPS URL without embedded credentials.');
@@ -40,7 +46,8 @@ export function connectionFromManifest(pageUrl, href) {
   return { url: `${manifest.origin}${match[1]}`, slug: match[2], publicUrl: pageAddress(pageUrl) };
 }
 export function validateConfig(input) {
-  const config = { ...DEFAULTS, ...input, url: baseUrl(input.url) };
+  const config = withDefaults(input);
+  config.url = baseUrl(input.url);
   requireSecureConnection(config.url);
   if (!['private', 'public'].includes(config.mode)) throw new Error('Choose a connection method.');
   if (![1, 2, 5, 10].includes(Number(config.interval))) throw new Error('Choose a valid refresh interval.');
