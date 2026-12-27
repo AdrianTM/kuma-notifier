@@ -1,5 +1,5 @@
 import { api, authenticationConsentGranted, requireAuthenticationConsent } from './browser.js';
-import { validateConfig, sourceKey, hostPermission, transitions, carryAlertState, carryBadgeState, downCount, badge, monitorUrl } from './core.js';
+import { validateConfig, sourceKey, hostPermission, successfulCheck, carryBadgeState, downCount, badge, monitorUrl } from './core.js';
 import { privateSnapshot, publicSnapshot } from './kuma.js';
 
 let queue = Promise.resolve();
@@ -27,7 +27,7 @@ async function notify(changes) {
   await api.notifications.create('kuma-status', {
     type: 'basic', iconUrl: api.runtime.getURL('icons/icon-128.png'),
     title: [down && `${down} monitor${down === 1 ? '' : 's'} down`, up && `${up} recovered`].filter(Boolean).join(' · '),
-    message: changes.slice(0, 5).map(m => `${m.name}: ${m.status === 'up' ? 'recovered' : 'down'}`).join('\n') + (changes.length > 5 ? `\n…and ${changes.length - 5} more` : ''),
+    message: changes.slice(0, 5).map(m => `${m.name}: ${m.reminder ? 'still down after snooze' : m.status === 'up' ? 'recovered' : 'down'}`).join('\n') + (changes.length > 5 ? `\n…and ${changes.length - 5} more` : ''),
   });
 }
 async function refresh() {
@@ -35,8 +35,7 @@ async function refresh() {
   if (!config?.url) return;
   try {
     const result = await collect(config, token);
-    const next = carryBadgeState(snapshot, { monitors: carryAlertState(snapshot?.monitors, result.monitors), updatedAt: Date.now(), error: null });
-    const changes = transitions(snapshot?.monitors, next.monitors, config, next.updatedAt, next.monitorAlerts);
+    const { snapshot: next, changes } = successfulCheck(snapshot, result.monitors, config);
     await api.storage.local.set({ snapshot: next });
     await paint(next);
     // Notification permission or OS errors must not turn a successful refresh into a connection failure.
@@ -61,10 +60,7 @@ async function handle(message) {
     const same = previous.config && sourceKey(previous.config) === sourceKey(config);
     const credentials = message.credentials?.username && message.credentials?.password ? message.credentials : undefined;
     const result = await collect(config, same ? previous.token : undefined, credentials);
-    const before = same ? previous.snapshot?.monitors : null;
-    const monitors = carryAlertState(before, result.monitors);
-    const snapshot = carryBadgeState(same ? previous.snapshot : null, { monitors, updatedAt: Date.now(), error: null });
-    const changes = transitions(before, monitors, config, snapshot.updatedAt, snapshot.monitorAlerts);
+    const { snapshot, changes } = successfulCheck(same ? previous.snapshot : null, result.monitors, config);
     await api.storage.local.set({ config, snapshot, token: config.mode === 'private' ? result.token || null : null });
     await schedule(config);
     await paint(snapshot);

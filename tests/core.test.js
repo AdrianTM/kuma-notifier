@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, baseUrl, validateConfig, requireSecureConnection, hostPermission, publicConnection, connectionFromManifest, normalize, transitions, carryAlertState, carryBadgeState, downCount, badgeCleared, badge, monitorUrl, sourceKey } from '../src/core.js';
+import { DEFAULTS, baseUrl, validateConfig, requireSecureConnection, hostPermission, publicConnection, connectionFromManifest, normalize, transitions, successfulCheck, carryAlertState, carryBadgeState, downCount, badgeCleared, badge, monitorUrl, sourceKey } from '../src/core.js';
 test('remote connections require encryption while loopback fixtures remain available', () => {
   for (const url of ['https://kuma.example.com', 'http://localhost:3001', 'http://127.0.0.1:3001', 'http://[::1]:3001']) assert.doesNotThrow(() => requireSecureConnection(url));
   for (const url of ['http://kuma.example.com', 'http://100.80.2.1:3001', 'http://localhost.example.com', 'ftp://localhost']) {
@@ -171,4 +171,34 @@ test('monitor snooze expires at its deadline while ignore stays active', () => {
   assert.equal(transitions(up, down, DEFAULTS, 100, { 1: 100 }).length, 1);
   assert.equal(transitions(up, down, DEFAULTS, 100, { 1: 'ignore' }).length, 0);
   assert.equal(badge({ monitors: [{ id: '1', status: 'unknown' }], monitorAlerts: { 1: 'ignore' } }).text, '');
+});
+
+test('overlapping snoozes remind only at the last expiry and respect alert preferences', () => {
+  const monitors = [{ id: '1', status: 'down' }];
+  for (const [global, individual] of [[200, 300], [300, 200], [300, 300]]) {
+    const config = { ...DEFAULTS, snoozeUntil: global };
+    const previous = { monitors, updatedAt: 100, monitorAlerts: { 1: individual } };
+    const first = successfulCheck(previous, monitors, config, 200);
+    assert.deepEqual(first.changes, []);
+    const last = successfulCheck(first.snapshot, monitors, config, 300);
+    assert.deepEqual(last.changes, [{ ...monitors[0], reminder: true }]);
+    assert.deepEqual(successfulCheck(last.snapshot, monitors, config, 301).changes, []);
+    assert.deepEqual(successfulCheck(first.snapshot, monitors, { ...config, outages: false }, 300).changes, []);
+    assert.deepEqual(successfulCheck(first.snapshot, [{ id: '1', status: 'up' }], config, 300).changes, [{ id: '1', status: 'up' }]);
+    assert.deepEqual(successfulCheck(null, monitors, config, 300).changes, []);
+  }
+});
+
+test('uncertain samples defer snooze reminders until down is confirmed', () => {
+  const sample = status => [{ id: '1', status }];
+  const previous = { monitors: sample('down'), updatedAt: 100, monitorAlerts: { 1: 200 } };
+  const pending = successfulCheck(previous, sample('pending'), DEFAULTS, 200);
+  const unknown = successfulCheck(pending.snapshot, sample('unknown'), DEFAULTS, 300);
+  assert.deepEqual([...pending.changes, ...unknown.changes], []);
+  const down = successfulCheck(unknown.snapshot, sample('down'), DEFAULTS, 400);
+  assert.equal(down.changes[0].reminder, true);
+  assert.deepEqual(successfulCheck(down.snapshot, sample('down'), DEFAULTS, 500).changes, []);
+  const up = successfulCheck(unknown.snapshot, sample('up'), DEFAULTS, 400);
+  assert.deepEqual(up.changes, sample('up'));
+  assert.deepEqual(successfulCheck(up.snapshot, sample('down'), DEFAULTS, 500).changes, sample('down'));
 });

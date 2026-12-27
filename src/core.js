@@ -90,16 +90,40 @@ function alertBaseline(monitor) {
   // Older snapshots can still carry "paused" after a monitor has resumed.
   return monitor?.alertStatus === 'paused' ? monitor.status : monitor?.alertStatus || monitor?.status;
 }
-export function transitions(previous, current, config, now = Date.now(), monitorAlerts = {}) {
+export function transitions(previous, current, config, now = Date.now(), monitorAlerts = {}, reminders = new Set()) {
   if (!previous || config.snoozeUntil > now) return [];
   const old = new Map(previous.map(m => [m.id, m]));
-  return current.filter(m => {
-    if (monitorAlerts[m.id] === 'ignore' || monitorAlerts[m.id] > now) return false;
+  const changes = [];
+  for (const m of current) {
+    const choice = monitorAlerts[m.id];
+    if (choice === 'ignore' || choice > now) continue;
     const before = alertBaseline(old.get(m.id));
-    if (!before || before === m.status) return false;
-    if (m.status === 'down') return config.outages && ['up', 'pending', 'unknown', 'maintenance'].includes(before);
-    return config.recoveries && m.status === 'up' && before === 'down';
-  });
+    if (m.status === 'down' && config.outages) {
+      if (['up', 'pending', 'unknown', 'maintenance'].includes(before)) changes.push(m);
+      else if (before === 'down' && reminders.has(m.id)) {
+        changes.push({ ...m, reminder: true });
+      }
+    } else if (m.status === 'up' && before === 'down' && config.recoveries) changes.push(m);
+  }
+  return changes;
+}
+export function successfulCheck(previous, monitors, config, now = Date.now()) {
+  const current = carryAlertState(previous?.monitors, monitors);
+  const reminders = new Set();
+  if (config.outages && !(config.snoozeUntil > now)) {
+    for (const m of previous?.monitors || []) {
+      const choice = previous.monitorAlerts?.[m.id];
+      if (choice === 'ignore' || choice > now || alertBaseline(m) !== 'down') continue;
+      if (m.reminderPending || config.snoozeUntil > previous.updatedAt || choice > previous.updatedAt) reminders.add(m.id);
+    }
+    // An uncertain poll cannot confirm whether the outage outlasted the snooze.
+    for (const m of current) {
+      if (reminders.has(m.id) && ['pending', 'unknown'].includes(m.status)) m.reminderPending = true;
+    }
+  }
+  const changes = transitions(previous?.monitors, monitors, config, now, previous?.monitorAlerts, reminders);
+  const snapshot = carryBadgeState(previous, { monitors: current, updatedAt: now, error: null });
+  return { snapshot, changes };
 }
 export function carryAlertState(previous, current) {
   const old = new Map((previous || []).map(m => [m.id, m]));
@@ -120,8 +144,7 @@ export function carryBadgeState(previous, current) {
   const next = { ...current };
   const choices = current.monitorAlerts ?? previous?.monitorAlerts;
   if (choices) {
-    const now = Date.now();
-    next.monitorAlerts = Object.fromEntries(Object.entries(choices).filter(([, value]) => value === 'ignore' || value > now));
+    next.monitorAlerts = Object.fromEntries(Object.entries(choices).filter(([, value]) => value === 'ignore' || value > (next.updatedAt || 0)));
   }
   delete next.clearedDownCount;
   // Failed checks do not establish a new count; keep the acknowledgement but

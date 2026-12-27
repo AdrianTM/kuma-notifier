@@ -202,3 +202,38 @@ test('monitor alert choices affect only that monitor and reset on source changes
   assert.equal(app.data.snapshot.monitorAlerts, undefined);
   assert.equal((await choose('ignore')).ok, false);
 });
+
+test('snooze reminders wait for a successful check and fire once across restarts', async () => {
+  const monitors = [{ id: '1', name: 'API', status: 'down' }];
+  const app = await background({ config, snapshot: { monitors: [{ ...monitors[0], status: 'up' }] } });
+  await app.send({ type: 'snooze', enabled: true, hours: 4 });
+  app.setCollect(async () => ({ monitors }));
+  await app.send({ type: 'refresh' });
+  assert.equal(app.notifications.length, 0);
+  app.data.snapshot.updatedAt = 100;
+  app.data.config.snoozeUntil = 200;
+  app.setCollect(async () => { throw new Error('Offline'); });
+  await app.send({ type: 'refresh' });
+  assert.equal(app.notifications.length, 0);
+  const reopened = await background(app.data);
+  reopened.setCollect(async () => ({ monitors }));
+  await reopened.send({ type: 'refresh' });
+  await reopened.send({ type: 'refresh' });
+  assert.equal(reopened.notifications.length, 1);
+  assert.equal(reopened.notifications[0].message, 'API: still down after snooze');
+});
+
+test('per-monitor expiry survives failures and combines with new outages on save', async () => {
+  const monitors = ['API', 'Web', 'Mail'].map((name, i) => ({ id: String(i), name, status: 'down' }));
+  const snapshot = { updatedAt: 100, monitors: [monitors[0], { ...monitors[1], status: 'up' }, monitors[2]],
+    monitorAlerts: { 0: 200, 2: 'ignore' } };
+  const app = await background({ config, snapshot });
+  app.setCollect(async () => { throw new Error('Offline'); });
+  await app.send({ type: 'refresh' });
+  app.setCollect(async () => ({ monitors }));
+  await app.send({ type: 'save', config });
+  await app.send({ type: 'refresh' });
+  assert.equal(app.notifications.length, 1);
+  assert.equal(app.notifications[0].message, 'API: still down after snooze\nWeb: down');
+  assert.deepEqual(app.data.snapshot.monitorAlerts, { 2: 'ignore' });
+});
