@@ -93,7 +93,7 @@ Host access and desktop notification permission are requested when connecting. A
 
 ## Compatibility
 
-Account connections target Kuma's token-based login protocol, checked against releases 2.0.2 and 2.5.11. Kuma 1.x compatibility has not been verified against a live instance, and the newer cookie-based authentication protocol is not supported. Firefox has automated browser coverage; the Chrome build still needs browser validation.
+Account connections target Kuma's token-based login protocol, checked against releases 2.0.2 and 2.5.11. Kuma 1.x compatibility has not been verified against a live instance, and the newer cookie-based authentication protocol is not supported. Automated browser tests cover Firefox and the Chrome Manifest V3 build in Chrome for Testing.
 
 Very large or slow instances may exceed the 25-second account refresh timeout. In that case, the previous results are retained and marked unavailable.
 
@@ -106,9 +106,19 @@ npm run lint:extension   # Validate the Firefox build
 npm run package          # Create ZIP packages under artifacts/
 ```
 
-Tests use local fixtures and do not need a Kuma account. Integration tests require permission to listen on loopback ports.
+GitHub Actions runs the Node tests, both builds, Firefox extension validation, and both browser smoke tests on pushes and pull requests. Tests use local fixtures and do not need a Kuma account. Integration tests require permission to listen on loopback ports.
 
 For the Firefox browser smoke test, install `geckodriver`, run `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 geckodriver --port 4450` in one terminal, and run `python3 scripts/firefox-smoke.py` in another after building. The test uses a temporary browser profile and local mock servers.
+
+For the Chrome smoke tests on Linux, run these commands after `npm ci` and `npm run build` (Debian or Ubuntu).
+
+```sh
+npx playwright install --with-deps --no-shell chromium
+sudo apt-get install -y xdotool xvfb xauth
+npm run smoke:chrome
+```
+
+Playwright loads the unmodified `dist/chrome/` extension in a temporary profile. The command starts a private Xvfb display so `xdotool` can accept Chrome’s native extension permission prompt. The tests exercise public and account connections, popup controls, cached results, and service worker restart with a missing polling alarm.
 
 ## Planned improvements
 

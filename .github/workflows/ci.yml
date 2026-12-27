@@ -1,0 +1,40 @@
+name: Extension checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run lint:extension
+
+      - name: Smoke test Firefox
+        run: |
+          MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 geckodriver --port 4450 &
+          driver=$!
+          trap 'kill "$driver" 2>/dev/null || true' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4450/status
+          python3 scripts/firefox-smoke.py
+
+      - name: Install Chrome for Testing and virtual display tools
+        run: |
+          npx playwright install --with-deps --no-shell chromium
+          sudo apt-get install -y --no-install-recommends xdotool xvfb xauth
+      - run: npm run smoke:chrome

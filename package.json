@@ -9,13 +9,15 @@
     "lint:extension": "web-ext lint --source-dir dist/firefox",
     "source:firefox": "python3 scripts/package-source.py",
     "reviewer:server": "node scripts/reviewer-server.mjs",
-    "package": "npm run build && web-ext build --source-dir dist/firefox --artifacts-dir artifacts --overwrite-dest && web-ext build --source-dir dist/chrome --artifacts-dir artifacts/chrome --overwrite-dest"
+    "package": "npm run build && web-ext build --source-dir dist/firefox --artifacts-dir artifacts --overwrite-dest && web-ext build --source-dir dist/chrome --artifacts-dir artifacts/chrome --overwrite-dest",
+    "smoke:chrome": "xvfb-run -a env KUMA_SMOKE_XVFB=1 playwright test scripts/chrome.spec.mjs --workers=1 --timeout=60000 --output=artifacts/playwright"
   },
   "dependencies": {
     "engine.io-client": "6.6.8",
     "socket.io-client": "4.8.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.0",
     "esbuild": "0.25.12",
     "socket.io": "4.8.1",
     "web-ext": "10.8.0"
