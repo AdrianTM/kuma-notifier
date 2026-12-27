@@ -1,6 +1,6 @@
 # Kuma Notifier privacy policy
 
-Effective date: November 15, 2026
+Effective date: December 27, 2026
 
 Kuma Notifier is an independent, open-source browser extension maintained by AdrianTM. It displays monitor health from the Uptime Kuma server or published status page you choose. The extension publisher does not operate a data-collection backend and does not receive your Kuma credentials or monitor data.
 
@@ -20,7 +20,7 @@ Passwords and two-factor codes are used for sign-in and are never saved by the e
 
 ## Notifications and links
 
-If enabled, desktop notifications send monitor names and outage or recovery status to your operating system's notification service. Connection alerts report the number of failed checks without including the server address or error details. Those details may appear on the lock screen depending on your OS settings. Clicking a monitor, the Open Kuma button, or a monitor notification opens the configured Kuma website in a browser tab, where that website's own privacy practices apply. Clicking a connection alert opens the extension’s Settings.
+If enabled, desktop notifications send monitor names and outage or recovery status to your operating system's notification service. Connection alerts report the number of failed checks without including the server address or error details. Notification content may appear on the lock screen depending on your OS settings. Clicking a monitor, the Open Kuma button, or a monitor notification opens the configured Kuma website in a browser tab, where that website's own privacy practices apply. Clicking a connection alert opens the extension’s Settings.
 
 ## Your choices and deletion
 
