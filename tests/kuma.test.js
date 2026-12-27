@@ -25,6 +25,24 @@ test('normalization errors in the settle timer reject the private snapshot', asy
   t.mock.timers.tick(250);
   await assert.rejects(result, TypeError);
 });
+test('live heartbeats update data without postponing a complete snapshot', async t => {
+  const { socket, result } = snapshotSession(t);
+  socket.emit('heartbeatList', 1, [{ status: 1 }]);
+  t.mock.timers.tick(200);
+  socket.emit('heartbeat', { monitorID: 1, status: 0 });
+  t.mock.timers.tick(50);
+  assert.equal((await result).monitors[0].status, 'down');
+});
+test('a newly active monitor cancels the settle timer until its data arrives', async t => {
+  const { socket, result } = snapshotSession(t);
+  socket.emit('heartbeatList', 1, []);
+  t.mock.timers.tick(200);
+  socket.emit('monitorList', { 1: { id: 1, active: true }, 2: { id: 2, active: true } });
+  t.mock.timers.tick(100);
+  socket.emit('heartbeatList', 2, [{ status: 1 }]);
+  t.mock.timers.tick(250);
+  assert.equal((await result).monitors[1].status, 'up');
+});
 
 async function fixture(t, onConnection) {
   const http = createServer();

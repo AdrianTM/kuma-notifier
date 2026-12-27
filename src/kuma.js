@@ -41,12 +41,21 @@ export function privateSnapshot(config, credentials = {}, socketFactory = io) {
       try { resolve({ monitors: normalize(monitors, heartbeats, uptime), token }); }
       catch (error) { reject(error); }
     }
+    function complete() {
+      return authenticated && monitors && Object.values(monitors).every(m =>
+        !m.active || m.type === 'group' || Object.hasOwn(heartbeats, m.id));
+    }
     function maybeFinish() {
-      if (!monitors || !authenticated) return;
-      const expected = Object.values(monitors).filter(m => m.active && m.type !== 'group');
-      if (expected.every(m => Object.hasOwn(heartbeats, m.id))) {
+      if (settled) return;
+      if (!complete()) {
         clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => finish(), 250);
+        settleTimer = undefined;
+      } else if (settleTimer === undefined) {
+        // Allow late metrics to arrive without waiting for live heartbeats to stop.
+        settleTimer = setTimeout(() => {
+          settleTimer = undefined;
+          if (complete()) finish();
+        }, 250);
       }
     }
     socket.on('connect_error', () => finish(new Error('Cannot reach Kuma. Check the URL, Tailscale connection, and certificate.')));
