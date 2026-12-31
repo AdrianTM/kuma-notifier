@@ -128,7 +128,7 @@ test('public page discovery, outage, badge, filters, snooze, offline cache and r
     await page.locator('#filter').selectOption('ignored');
     await expect(names).toHaveText(['API server']);
     await alerts.selectOption('6');
-    await expect.poll(badge).toBe('2');
+    await expect.poll(badge).toBe('1');
     await page.locator('#filter').selectOption('snoozed');
     await expect(names).toHaveText(['API server']);
     await alerts.selectOption('resume');
@@ -137,10 +137,13 @@ test('public page discovery, outage, badge, filters, snooze, offline cache and r
     for (const hours of [1, 4, 8]) {
       await page.locator('#snooze').selectOption(String(hours));
       await expect(page.locator('#resume')).toBeVisible();
+      await expect.poll(badge).toBe('');
+      await expect(page.locator('#badge-controls')).toBeHidden();
       const until = await page.evaluate(async () => (await chrome.storage.local.get('config')).config.snoozeUntil);
       expect(Math.abs(until - Date.now() - hours * 3600000)).toBeLessThan(5000);
       await page.locator('#resume').click();
       await expect(page.locator('#snooze')).toBeVisible();
+      await expect.poll(badge).toBe('2');
     }
 
     offline = true;

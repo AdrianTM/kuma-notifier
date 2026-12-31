@@ -6,7 +6,7 @@ Kuma Notifier puts the number of down monitors on your Firefox toolbar. Click th
 • Receive optional desktop alerts for outages and recoveries.
 • Get a connection alert if three consecutive Kuma checks fail.
 • Clear the down-count badge until the count changes, or show it again manually.
-• Snooze all alerts for 1, 4, or 8 hours, or snooze an individual monitor for 1, 4, or 6 hours. Get a reminder if a monitor is still down when its snooze ends.
+• Snooze all alerts for 1, 4, or 8 hours, or snooze an individual monitor for 1, 4, or 6 hours. The toolbar count excludes snoozed monitors. Get a reminder if a monitor is still down when its snooze ends.
 • Ignore a monitor to exclude it from alerts, counts, and the badge until you resume it.
 • Refresh manually or check every 1, 2, 5, or 10 minutes.
 • Open a monitor directly in Kuma.

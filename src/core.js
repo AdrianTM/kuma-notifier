@@ -158,9 +158,11 @@ export function outageDuration(start, end) {
 export function countedMonitors(snapshot) {
   return (snapshot?.monitors || []).filter(m => snapshot.monitorAlerts?.[m.id] !== 'ignore');
 }
-export function downCount(snapshot) { return countedMonitors(snapshot).filter(m => m.status === 'down').length; }
+export function badgeDownCount(snapshot, now = Date.now()) {
+  return countedMonitors(snapshot).filter(m => m.status === 'down' && !(snapshot.monitorAlerts?.[m.id] > now)).length;
+}
 export function badgeCleared(snapshot) {
-  return !snapshot?.error && snapshot?.clearedDownCount > 0 && snapshot.clearedDownCount === downCount(snapshot);
+  return !snapshot?.error && snapshot?.clearedDownCount > 0 && snapshot.clearedDownCount === badgeDownCount(snapshot);
 }
 export function carryBadgeState(previous, current) {
   const next = { ...current };
@@ -171,21 +173,22 @@ export function carryBadgeState(previous, current) {
   delete next.clearedDownCount;
   // Failed checks do not establish a new count; keep the acknowledgement but
   // always let the connection-error badge show until checks succeed again.
-  if (previous?.clearedDownCount > 0 && (next.error || previous.clearedDownCount === downCount(next))) {
+  if (previous?.clearedDownCount > 0 && (next.error || previous.clearedDownCount === badgeDownCount(next))) {
     next.clearedDownCount = previous.clearedDownCount;
   }
   return next;
 }
-export function badge(snapshot) {
+export function badge(snapshot, config, now = Date.now()) {
   if (!snapshot) return { text: '', color: '#64748b', title: 'Kuma Notifier — connect an instance' };
   if (snapshot.error) return { text: '?', color: '#b45309', title: 'Kuma Notifier — connection unavailable; cached results may be stale' };
-  const down = downCount(snapshot);
+  const down = config?.snoozeUntil > now ? 0 : badgeDownCount(snapshot, now);
   const cleared = badgeCleared(snapshot);
   const counted = countedMonitors(snapshot);
-  const uncertain = counted.some(m => ['unknown', 'pending'].includes(m.status));
+  const totalDown = counted.filter(m => m.status === 'down').length;
+  const uncertain = !totalDown && counted.some(m => ['unknown', 'pending'].includes(m.status));
   return { text: down ? (cleared ? '' : down > 99 ? '99+' : String(down)) : uncertain ? '!' : '',
     color: down ? '#dc2626' : uncertain ? '#b45309' : '#16a34a',
-    title: `Kuma Notifier — ${down} down · ${counted.length} monitors${cleared ? ' · badge hidden until count changes' : ''}` };
+    title: `Kuma Notifier — ${totalDown} down · ${counted.length} monitors${down < totalDown ? ' · alerts snoozed' : ''}${cleared ? ' · badge hidden until count changes' : ''}` };
 }
 export function monitorUrl(config, id) {
   return config.mode === 'public' ? config.publicUrl || `${config.url}/status/${encodeURIComponent(config.slug)}` : `${config.url}/dashboard${id ? `/${encodeURIComponent(id)}` : ''}`;

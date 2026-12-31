@@ -162,6 +162,24 @@ test('saving stale Options settings cannot reinstate a resumed or disconnected s
   assert.equal(app.data.config.snoozeUntil, 0);
 });
 
+test('global snooze hides the badge immediately and through refresh until resume or expiry', async () => {
+  const monitors = [{ id: '1', status: 'down' }];
+  const app = await background({ config, snapshot: { monitors } });
+  let text = '1';
+  app.api.action.setBadgeText = async badge => { text = badge.text; };
+  app.setCollect(async () => ({ monitors: [...monitors, { id: '2', status: 'down' }] }));
+  await app.send({ type: 'snooze', enabled: true });
+  assert.equal(text, '');
+  await app.send({ type: 'refresh' });
+  assert.equal(text, '');
+  await app.send({ type: 'snooze', enabled: false });
+  assert.equal(text, '2');
+  await app.send({ type: 'snooze', enabled: true });
+  app.data.config.snoozeUntil = Date.now();
+  await app.send({ type: 'refresh' });
+  assert.equal(text, '2');
+});
+
 test('snooze accepts only supported durations and resume clears the deadline', async () => {
   const app = await background({ config });
   for (const hours of [1, 4, 8]) {
@@ -189,6 +207,8 @@ test('monitor alert choices affect only that monitor and reset on source changes
   app.setCollect(async () => ({ monitors: monitors('down') }));
   await app.send({ type: 'refresh' });
   assert.equal(app.notifications[0].message, 'Server 2: down');
+  assert.equal(badge(app.data.snapshot).text, '1');
+  await choose('resume');
   assert.equal(badge(app.data.snapshot).text, '2');
   await choose('ignore');
   assert.equal(badge(app.data.snapshot).text, '1');

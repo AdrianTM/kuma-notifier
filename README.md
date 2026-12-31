@@ -64,22 +64,22 @@ Your browser must be able to reach the instance. Remote servers require HTTPS; H
 
 ## Badges and alerts
 
-- A **number** shows how many monitors are down, capped at `99+`.
+- A **number** shows how many monitors are down, excluding snoozed and ignored monitors, capped at `99+`.
 - **`!`** means some monitors are pending or unknown and none are known to be down.
 - **`?`** means the connection is unavailable; cached results may be stale.
-- No badge means no known down monitors, or that no instance has been configured. Hover over the icon for details.
+- The badge is blank when disconnected, when there are no problems to show, or when the count is hidden. Hover over the icon for details.
 
 **Down for** shows how long the extension has observed an outage, as of the last successful check. Hover over the monitor for the first observation and last check times. The outage may have started earlier. Pending, unknown and missed checks do not reset the clock, so a recovery between checks can go unnoticed. An up, paused or maintenance status ends the recorded outage.
 
 After three consecutive failed automatic or manual checks, **Kuma Notifier** sends one connection alert. A successful check resets the count. During a global snooze, the alert waits for another failed check after the snooze ends. Click the alert to open Settings. You can turn connection alerts off independently under **Stay informed**. On upgrade, the initial setting follows your outage alert preference.
 
-Use **Alerts** beside a monitor to snooze its desktop alerts for 1, 4, or 6 hours. **Ignore** also removes it from the summary, badge and status filters until you choose **Resume** from the same menu. Find these monitors under **All monitors**, **Ignored** or **Snoozed**. These choices apply only in this browser and reset when you switch sources or disconnect. Resuming all alerts leaves individual choices in place.
+Use **Alerts** beside a monitor to snooze its desktop alerts and exclude it from the badge for 1, 4, or 6 hours. **Ignore** also removes it from the summary and status filters until you choose **Resume** from the same menu. Find these monitors under **All monitors**, **Ignored** or **Snoozed**. These choices apply only in this browser and reset when you switch sources or disconnect. Resuming all alerts leaves individual choices in place.
 
 When a snooze expires, the first successful check sends one reminder for monitors still down if outage alerts are enabled. If a check returns pending or unknown, the reminder waits for confirmation. An overlapping snooze delays the reminder until both have expired. Ignored monitors stay silent. Choosing **Resume** early cancels that snooze without a reminder.
 
 Use **Clear badge** below the popup summary to hide the current down count until it changes. For example, clearing `3` keeps the badge hidden while three monitors are down; a change to `4` or `2` shows the new count. A change to zero resets this choice, so the next outage shows normally. **Show badge** restores it immediately. The choice survives browser restarts; the popup still lists all monitors and desktop alerts continue. Connection errors still show `?`. The comparison uses the count, so replacing one down monitor with another at the same count keeps the badge hidden.
 
-Desktop alerts start after the initial connection establishes a baseline. A previously seen monitor triggers an outage alert when it changes from unknown, maintenance, or paused to down. This includes the first check after monitoring resumes. Monitors first discovered as down remain silent. Multiple changes in one check are combined into a single notification. Snoozing suppresses alerts while monitoring and the badge continue to update.
+Desktop alerts start after the initial connection establishes a baseline. A previously seen monitor triggers an outage alert when it changes from unknown, maintenance, or paused to down. This includes the first check after monitoring resumes. Monitors first discovered as down remain silent. Multiple changes in one check are combined into a single notification. Snoozing all alerts hides the toolbar number immediately. Monitoring continues and the popup still counts snoozed monitors. The badge updates when you resume alerts or on the first check after snooze expires.
 
 Checks require the browser to be running. Sleep, browser suspension, and network loss can delay updates. Outages that begin and end between checks may be missed, and Kuma's status-page cache can add further delay. Keep Kuma's own notifications enabled for critical alerts.
 

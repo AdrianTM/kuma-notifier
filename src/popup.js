@@ -1,5 +1,5 @@
 import { api } from './browser.js';
-import { monitorUrl, countedMonitors, downCount, badgeCleared, sourceKey, outageDuration } from './core.js';
+import { monitorUrl, countedMonitors, badgeDownCount, badgeCleared, sourceKey, outageDuration } from './core.js';
 const $ = id => document.getElementById(id);
 let config, snapshot;
 const priority = { down: 0, pending: 1, unknown: 2, maintenance: 3, up: 4, paused: 5 };
@@ -40,7 +40,7 @@ function render() {
   const monitors = snapshot?.monitors || [];
   const counted = countedMonitors(snapshot);
   const cleared = badgeCleared(snapshot);
-  $('badge-controls').hidden = Boolean(snapshot?.error) || !downCount(snapshot);
+  $('badge-controls').hidden = snoozed || Boolean(snapshot?.error) || !badgeDownCount(snapshot);
   $('clear-badge').textContent = cleared ? 'Show badge' : 'Clear badge';
   $('badge-hint').textContent = cleared ? 'Hidden until down count changes' : 'Until down count changes';
   $('summary').replaceChildren(...['down', 'up', 'other'].map(status => {
@@ -97,7 +97,7 @@ $('snooze').addEventListener('change', event => {
 $('resume').addEventListener('click', () => send({ type: 'snooze', enabled: false }));
 $('clear-badge').addEventListener('click', async () => {
   $('clear-badge').disabled = true;
-  await send({ type: badgeCleared(snapshot) ? 'restore-badge' : 'clear-badge', count: downCount(snapshot), source: sourceKey(config) });
+  await send({ type: badgeCleared(snapshot) ? 'restore-badge' : 'clear-badge', count: badgeDownCount(snapshot), source: sourceKey(config) });
   $('clear-badge').disabled = false;
 });
 $('refresh').addEventListener('click', async () => { $('refresh').disabled = true; $('refresh').textContent = 'Refreshing…'; await send({ type: 'refresh' }); $('refresh').disabled = false; $('refresh').textContent = 'Refresh'; });

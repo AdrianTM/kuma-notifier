@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, baseUrl, validateConfig, requireSecureConnection, hostPermission, publicConnection, connectionFromManifest, normalize, transitions, successfulCheck, outageDuration, carryAlertState, carryBadgeState, downCount, badgeCleared, badge, monitorUrl, sourceKey } from '../src/core.js';
+import { DEFAULTS, baseUrl, validateConfig, requireSecureConnection, hostPermission, publicConnection, connectionFromManifest, normalize, transitions, successfulCheck, outageDuration, carryAlertState, carryBadgeState, badgeDownCount, badgeCleared, badge, monitorUrl, sourceKey } from '../src/core.js';
 test('remote connections require encryption while loopback fixtures remain available', () => {
   for (const url of ['https://kuma.example.com', 'http://localhost:3001', 'http://127.0.0.1:3001', 'http://[::1]:3001']) assert.doesNotThrow(() => requireSecureConnection(url));
   for (const url of ['http://kuma.example.com', 'http://100.80.2.1:3001', 'http://localhost.example.com', 'ftp://localhost']) {
@@ -94,7 +94,7 @@ test('links preserve base path and public pages cannot link into private monitor
 test('cleared badge persists for the same down count, including different monitors', () => {
   const previous = { monitors: [{ id: 'a', status: 'down' }], clearedDownCount: 1 };
   const next = carryBadgeState(previous, { monitors: [{ id: 'b', status: 'down' }, { status: 'paused' }] });
-  assert.equal(downCount(next), 1);
+  assert.equal(badgeDownCount(next), 1);
   assert.ok(badgeCleared(next));
   assert.equal(badge(next).text, '');
   assert.match(badge(next).title, /1 down.*badge hidden/);

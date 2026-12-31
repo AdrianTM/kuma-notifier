@@ -1,5 +1,5 @@
 import { api, authenticationConsentGranted, requireAuthenticationConsent } from './browser.js';
-import { validateConfig, withDefaults, sourceKey, hostPermission, successfulCheck, carryBadgeState, downCount, badge, monitorUrl } from './core.js';
+import { validateConfig, withDefaults, sourceKey, hostPermission, successfulCheck, carryBadgeState, badgeDownCount, badge, monitorUrl } from './core.js';
 import { privateSnapshot, publicSnapshot } from './kuma.js';
 
 const FAILURE_THRESHOLD = 3;
@@ -9,8 +9,8 @@ function serialize(task) {
   queue = result.catch(() => {});
   return result;
 }
-async function paint(snapshot) {
-  const info = badge(snapshot);
+async function paint(snapshot, config) {
+  const info = badge(snapshot, config);
   await Promise.all([api.action.setBadgeText({ text: info.text }), api.action.setBadgeBackgroundColor({ color: info.color }), api.action.setTitle({ title: info.title })]);
 }
 async function schedule(config) {
@@ -54,7 +54,7 @@ async function failedCheck(snapshot, config, error) {
     }
   }
   await api.storage.local.set({ snapshot: next });
-  await paint(next);
+  await paint(next, config);
   return next;
 }
 async function refresh() {
@@ -65,7 +65,7 @@ async function refresh() {
   catch (error) { return failedCheck(snapshot, withDefaults(config), error); }
   const { snapshot: next, changes } = successfulCheck(snapshot, result.monitors, config);
   await api.storage.local.set({ snapshot: next });
-  await paint(next);
+  await paint(next, config);
   // Notification permission or OS errors must not turn a successful refresh into a connection failure.
   await notify(changes).catch(() => {});
   return next;
@@ -85,7 +85,7 @@ async function handle(message) {
     const { snapshot, changes } = successfulCheck(same ? previous.snapshot : null, result.monitors, config);
     await api.storage.local.set({ config, snapshot, token: config.mode === 'private' ? result.token || null : null });
     await schedule(config);
-    await paint(snapshot);
+    await paint(snapshot, config);
     await notify(changes).catch(() => {});
     if (previous.config?.url) {
       const oldOrigin = hostPermission(previous.config.url);
@@ -100,12 +100,12 @@ async function handle(message) {
     if (!config || !snapshot) return;
     const next = { ...snapshot };
     if (message.type === 'clear-badge') {
-      if (snapshot.error || !downCount(snapshot)) throw new Error('There is no current down-count badge to clear.');
-      if (message.count !== downCount(snapshot) || message.source !== sourceKey(config)) throw new Error('The connection or down count changed. Review the latest results and try again.');
-      next.clearedDownCount = downCount(snapshot);
+      if (snapshot.error || !badgeDownCount(snapshot)) throw new Error('There is no current down-count badge to clear.');
+      if (message.count !== badgeDownCount(snapshot) || message.source !== sourceKey(config)) throw new Error('The connection or down count changed. Review the latest results and try again.');
+      next.clearedDownCount = badgeDownCount(snapshot);
     } else delete next.clearedDownCount;
     await api.storage.local.set({ snapshot: next });
-    await paint(next);
+    await paint(next, config);
   }
   if (message.type === 'monitor-alerts') {
     const { config, snapshot } = await api.storage.local.get(['config', 'snapshot']);
@@ -120,15 +120,16 @@ async function handle(message) {
     else throw new Error('Invalid monitor alert option.');
     const next = carryBadgeState(snapshot, { ...snapshot, monitorAlerts });
     await api.storage.local.set({ snapshot: next });
-    await paint(next);
+    await paint(next, config);
   }
   if (message.type === 'snooze') {
-    const { config } = await api.storage.local.get('config');
+    const { config, snapshot } = await api.storage.local.get(['config', 'snapshot']);
     if (!config) return;
     const { hours = 1 } = message;
     if (![1, 4, 8].includes(hours)) throw new Error('Invalid snooze duration.');
     config.snoozeUntil = message.enabled ? Date.now() + hours * 3600000 : 0;
     await api.storage.local.set({ config });
+    await paint(snapshot, config);
   }
   if (message.type === 'disconnect') {
     const { config } = await api.storage.local.get('config');

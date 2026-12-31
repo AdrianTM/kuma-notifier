@@ -1,7 +1,7 @@
 Kuma Notifier is an independent, read-only Uptime Kuma companion for desktop Firefox 140+.
 
-UPDATE 0.2.0
-Adds per-monitor ignore and snooze controls, selectable global snooze durations and observed outage durations. Outage alerts now cover monitors still down after snooze or down on resuming from pause. Connection alerts after three failed checks have a separate setting that initially follows the existing outage preference. This update also fixes snapshot collection, custom page paths, Settings conflicts, disconnect cleanup and polling after consent revocation.
+UPDATE 0.2.1
+Snoozing all alerts now hides the toolbar count. Snoozing one monitor removes only that monitor from the count. The popup still shows all outages, and monitoring continues. The count updates immediately when you resume alerts or on the first check after snooze expires.
 
 BUILD
 Follow BUILD-FIREFOX.md in the source ZIP. With Node.js 22, run npm ci then npm run build. Compare dist/firefox/ with the submitted files. esbuild bundles unminified JS. Playwright is for tests only. See THIRD_PARTY_NOTICES.txt for bundled dependencies and licenses.
@@ -16,8 +16,8 @@ TESTING
 Run npm run reviewer:server for a synthetic local fixture.
 1. In Settings select Published status page and connect to http://127.0.0.1:3001/status/main. Approve host access and notifications. Two monitors appear.
 2. Open http://127.0.0.1:3001 and simulate an outage. Click Refresh. Check the duration and badge count of 1. Try Clear badge and Show badge.
-3. Choose Ignore under Alerts beside the down monitor. The count clears. Find it with the Ignored filter and choose Resume. Verify both snooze menus. Snoozed monitors remain counted.
+3. Choose Ignore under Alerts beside the down monitor. The count clears. Find it with the Ignored filter and choose Resume. Try each snooze menu. The toolbar number disappears while the popup still counts the outage. Resume after each test to restore the number.
 4. Enable connection alerts. Stop the fixture and refresh three times. Expect cached results, a ? badge and one notification that opens Settings. Restart and refresh to recover.
 5. Test Kuma login at the base URL with demo / fixture-password (fixture only). Approve authentication consent. Refresh uses the saved token. Revoke consent in about:addons to clear it and stop polling.
 
-Automated checks include 53 Node tests and Firefox and Chrome smoke tests. Native OS alerts and signed-install restarts require manual checks.
+Automated checks include 54 Node tests and Firefox and Chrome smoke tests. Native OS alerts and signed-install restarts require manual checks.

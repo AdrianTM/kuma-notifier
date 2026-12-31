@@ -1,6 +1,6 @@
 # Mozilla Add-ons submission
 
-Version: **0.2.0**. Extension ID: **kuma-notifier@adriantm**. Keep this ID for future updates.
+Version: **0.2.1**. Extension ID: **kuma-notifier@adriantm**. Keep this ID for future updates.
 
 ## Release files
 
@@ -18,8 +18,8 @@ npm run smoke:chrome
 
 | File | Purpose |
 | --- | --- |
-| `artifacts/kuma_notifier-0.2.0.zip` | Installable Firefox extension upload |
-| `artifacts/kuma-notifier-0.2.0-source.zip` | Separate source archive for Mozilla reviewers |
+| `artifacts/kuma_notifier-0.2.1.zip` | Installable Firefox extension upload |
+| `artifacts/kuma-notifier-0.2.1-source.zip` | Separate source archive for Mozilla reviewers |
 | `public/icons/icon-128.png` | Listing icon |
 | `artifacts/mozilla/01-monitor-list.png` | Main monitor list screenshot (synthetic data) |
 | `artifacts/mozilla/02-problems-filter.png` | Problems filter screenshot (synthetic data) |
@@ -61,11 +61,11 @@ The official `web-ext sign` command supports new AMO listings as well as updates
 ```sh
 ./node_modules/.bin/web-ext sign --source-dir dist/firefox --channel listed \
   --amo-metadata docs/mozilla/metadata.json \
-  --upload-source-code artifacts/kuma-notifier-0.2.0-source.zip \
-  --artifacts-dir artifacts/mozilla/0.2.0 --approval-timeout 0
+  --upload-source-code artifacts/kuma-notifier-0.2.1-source.zip \
+  --artifacts-dir artifacts/mozilla/0.2.1 --approval-timeout 0
 ```
 
-The metadata keeps the existing listing enabled. Version 0.2.0 updates the existing 0.1.2 listing and retains its icon and gallery. Sync the revised privacy policy separately through the AMO developer dashboard or the add-on’s `eula_policy/` endpoint. Use a higher version for subsequent package uploads. Keep the existing listing enabled. With `--approval-timeout 0`, the command returns after submission. Mozilla still reviews the update. Do not repeat an upload after a timeout without checking whether AMO already accepted the version.
+Version 0.2.1 updates the existing 0.2.0 listing and retains its icon, gallery and privacy policy. Use a higher version for subsequent package uploads. Keep the existing listing enabled. With `--approval-timeout 0`, the command returns after submission. Mozilla still reviews the update. Do not repeat an upload after a timeout without checking whether AMO already accepted the version.
 
 AMO tracks the listing and version's `is_disabled` flags separately. Check both when completing a submission; enabling the listing alone can leave its version disabled. Verify the resulting review/publication status before announcing availability. Screenshot captions require a separate JSON update after the multipart image upload. Respect the API's `Retry-After` response and avoid repeating successful edits, since both media and metadata changes count toward the account's submission limits.
 
